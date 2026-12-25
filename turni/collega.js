@@ -13,7 +13,7 @@ document.getElementById('copia').onclick = async e => {
     const s = $('url').value.trim(), id = s.match(/\/s\/([\w-]{40,})\/exec/)?.[1]; $('qr').innerHTML = '';
     if (!id) return di(/\/dev\b/.test(s) ? 'Questo è l’indirizzo di prova (/dev). Serve quello che termina con /exec.' : /\/edit|\/home/.test(s) ? 'Questo è l’indirizzo del progetto. Serve l’URL dell’app web, che termina con /exec.' : 'Questo indirizzo non è completo. Deve terminare con /exec.');
     di('Controllo…'); $('prova').disabled = true; let r;
-    try { r = await (await fetch(`https://script.google.com/macros/s/${id}/exec`, { method: 'POST', signal: AbortSignal.timeout(45000), body: JSON.stringify({ tool: 'list_events', input: { startTime: giorno(-31), endTime: giorno(31), names: ['mattino', 'mattina', 'pomeriggio', 'notte', 'straord. mattino', 'riposo', 'ferie', 'permesso', 'malattia'] } }) })).json() }
+    try { r = await (await fetch(`https://script.google.com/macros/s/${id}/exec`, { method: 'POST', credentials: 'omit', signal: AbortSignal.timeout(45000), body: JSON.stringify({ tool: 'list_events', input: { startTime: giorno(-31), endTime: giorno(31), names: ['mattino', 'mattina', 'pomeriggio', 'notte', 'straord. mattino', 'riposo', 'ferie', 'permesso', 'malattia'] } }) })).json() }
     catch { return di(navigator.onLine ? 'Lo script non risponde. Controlla che in “Chi può accedere” ci sia “Chiunque” e di aver dato il permesso sul calendario (passo 3).' : 'Sei senza rete. Riprova quando torna.') }
     finally { $('prova').disabled = false }
     if (r?.code === 'needs_reauth') return di('Lo script risponde, ma è la versione vecchia. Rifai i passi da 1 a 3 scegliendo “Nuova versione”, poi ricontrolla.');

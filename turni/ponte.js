@@ -13,7 +13,7 @@
     if (!conf) throw { code: 'not_in_manifest' };
     let r; guasto = ''; const stop = new AbortController(), t = setTimeout(() => stop.abort(), 45000);
     /* testo semplice: così il browser non fa la richiesta preliminare, che Google non accetta */
-    try { r = await (await fetch(`https://script.google.com/macros/s/${conf.id}/exec`, { method: 'POST', body: JSON.stringify({ tool, input }), signal: stop.signal })).json() }
+    try { r = await (await fetch(`https://script.google.com/macros/s/${conf.id}/exec`, { method: 'POST', credentials: 'omit', body: JSON.stringify({ tool, input }), signal: stop.signal })).json() }
     catch { throw { code: 'server_unavailable' } } finally { clearTimeout(t) }
     if (r?.code === 'tool_error') guasto = String(r.message || '').slice(0, 160);
     if (!r?.ok) throw { code: r?.code || 'upstream_error', message: r?.message };
