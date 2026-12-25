@@ -63,7 +63,7 @@ function foglioColori() {
 function metti(k, e) { const m = C.mesi[k.slice(0, 7)] ||= {}; if (e) m[k] = e; else delete m[k] }
 
 /* ---------- lettura ---------- */
-const NOMI = [...BASI, 'Mattina', 'Fermata', ...['mattino', 'pomeriggio', 'notte', 'giornata', 'fermata'].map(x => 'Straord. ' + x)].map(x => x.toLowerCase());
+const NOMI = [...BASI, 'Mattina', 'Fermata', ...['mattino', 'pomeriggio', 'notte', 'giornata', 'fermata'].flatMap(x => ['Straord. ' + x, x + ' + straord.', x + ' + chiamata', x + ' + straord. + chiamata'])].map(x => x.toLowerCase());
 async function leggiMesi(a, b) {
   const da = mese1(a), fin = meseFine(b), w = scrive, r = await Ponte.chiama('list_events', { startTime: da + 'T00:00:00', endTime: piu(fin, 1) + 'T00:00:00', names: NOMI });
   if (w !== scrive || scrive % 2) return; /* nel frattempo l'app ha scritto: questa risposta è vecchia */
@@ -85,6 +85,15 @@ async function leggiFile() {
   if (era && nuove.length) avvisa(nuove.length === 1 ? `Dal file: ${fmt(nuove[0].g, { weekday: 'short', day: 'numeric', month: 'short' })}, ${voce(nuove[0].a).toLowerCase()}` : `Dal file: ${nuove.length} giorni aggiornati`);
   return true;
 }
+/* Straordinari e chiamate scritti nel file valgono sempre: passano nel calendario senza chiedere. Lo stesso per i giorni che ormai coincidono. */
+async function straordinari() {
+  for (const [k, x] of Object.entries(file?.diff || {})) {
+    const p = leggi(x.file); if (!p.st && !p.ch && norma(turno(k)) !== norma(x.file)) continue;
+    if (!(C.letto[k.slice(0, 7)] > 0)) await leggiMesi(k, k);
+    if (norma(turno(k)) !== norma(x.file)) { await scrivi(k, x.file, false); if (norma(turno(k)) !== norma(x.file)) continue }
+    file = await Ponte.chiama('scegli', { giorno: k }); salva(); disegna();
+  }
+}
 const daLeggere = () => { const a = +oggi().slice(0, 4), v = +S.giorno.slice(0, 4), o = []; for (const y of new Set([v, a, a + 1])) for (const q of ['01', '04', '07', '10']) { const m = `${y}-${q}-01`; if (!(C.letto[m.slice(0, 7)] > Date.now() - 432e5)) o.push(m) } return o };
 async function aggiorna(tutto) {
   if (gira) return gira; if (!Ponte.collegata()) { S.errore = { code: 'scollegata' }; S.avvio = false; return disegna() }
@@ -94,7 +103,7 @@ async function aggiorna(tutto) {
       if (nuovo) for (const k in C.letto) C.letto[k] = 0;
       const t = oggi(), v = S.giorno;
       await leggiMesi(t.slice(8) < '08' ? mesePiu(t, -1) : t, mesePiu(t, 1)); if (Math.abs(dt(v) - dt(t)) > 25 * 864e5) await leggiMesi(v, v);
-      fresco = Date.now(); S.errore = null; S.avvio = false; salva(); disegna();
+      fresco = Date.now(); S.errore = null; S.avvio = false; salva(); disegna(); await straordinari();
       if (tutto || nuovo || !Object.keys(note).length) Ponte.chiama('db_all').then(d => { if (attesaC) d[DB_COLORI] = note[DB_COLORI]; note = d; L.set('note', d); tingi(); disegna() }).catch(() => { });
       for (const m of daLeggere()) { await leggiMesi(m, mesePiu(m, 2)); salva(); if (S.vista !== 'oggi') disegna() }
       if (file?.mancano) setTimeout(controlla, 1500);
@@ -158,7 +167,7 @@ const V = {
     for (let i = -S.passate; i < S.future; i++) { const a = i === 0 && !S.passate ? t : piu(lu, 7 * i), z = piu(lu, 7 * i + 6), b = z < fine ? z : fine; if (a > fine) break; sett.push([i, a, b]) }
     const nome = i => i === 0 ? S.passate ? 'Questa settimana' : 'Da oggi' : i === 1 ? 'Prossima settimana' : i === -1 ? 'Settimana scorsa' : i > 0 ? `Fra ${i} settimane` : `${-i} settimane fa`;
     const date = (a, b) => a === b ? fmt(a, { day: 'numeric', month: 'long' }) : a.slice(0, 7) === b.slice(0, 7) ? `${+a.slice(8)}–${fmt(b, { day: 'numeric', month: 'long' })}` : `${fmt(a, { day: 'numeric', month: 'short' })} – ${fmt(b, { day: 'numeric', month: 'short' })}`;
-    const riga = k => { const n = turno(k), x = nota(k); return `<button class="${classe(n)} ${k === t ? 'oggi' : ''}" data-fa="giorno" data-k="${k}" aria-label="${esc(cap(fmt(k, { weekday: 'long', day: 'numeric', month: 'long' })))}: ${esc(voce(n))}${x ? '. Nota: ' + esc(x) : ''}"><span>${cap(fmt(k, { weekday: 'long' }))} ${+k.slice(8)}</span><b>${n ? testo(n) : 'Nessun turno'}</b>${x ? `<small>${esc(x)}</small>` : ''}</button>` };
+    const riga = k => { const n = turno(k), x = nota(k); return `<button class="${classe(n)} ${k === t ? 'oggi' : ''}" data-fa="giorno" data-k="${k}" aria-label="${esc(cap(fmt(k, { weekday: 'long', day: 'numeric', month: 'long' })))}: ${esc(voce(n))}${x ? '. Nota: ' + esc(x) : ''}"><span>${cap(fmt(k, { weekday: 'long' }))} ${+k.slice(8)}</span><b>${n ? testo(n) : 'Nessun turno'}</b>${file?.diff?.[k] ? `<small>Nel file: ${esc(voce(file.diff[k].file).toLowerCase())}</small>` : ''}${x ? `<small>${esc(x)}</small>` : ''}</button>` };
     const altre = piu(lu, 7 * S.future) <= fine, dopo = cap(fmt(piu(fine, 1), { month: 'long', year: 'numeric' })).toLowerCase();
     return testa('Agenda', esc(statoFile()), `<button class="tondo" data-fa="colori" aria-label="Colori dei turni">${ic(I.tinte)}</button><button class="tondo" data-fa="aggiorna" aria-label="Aggiorna">${ic(I.gira)}</button>`) + `<div class="pila">${avvisi()}<div class="due"><div class="pila"><section class="card" aria-label="Questa settimana"><div class="sett">${testate(lu)}${giorni(lu, piu(lu, 6)).map(k => cella(k)).join('')}</div></section>
     <div class="riga pari"><button data-fa="passate">${S.passate ? 'Settimana prima' : 'Mostra i giorni passati'}</button>${S.passate ? '<button data-fa="daoggi">Torna a oggi</button>' : ''}</div>
