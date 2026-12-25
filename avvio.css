@@ -1,24 +1,30 @@
 @font-face{font-family:Inter;src:url(inter.woff2) format("woff2");font-weight:100 900;font-display:swap}
 :root{color-scheme:dark}
-html{background:#0d0f14;-webkit-text-size-adjust:100%}
-body{margin:0;min-height:100vh;color:#f3f2ee;font:17px/1.45 Inter,-apple-system,system-ui,sans-serif;background:radial-gradient(75% 380px at 100% 0,rgba(38,92,50,.62),rgba(13,15,20,0) 100%) no-repeat,#0d0f14}
-#avvio{box-sizing:border-box;max-width:520px;min-height:100vh;min-height:100dvh;margin:auto;padding:calc(env(safe-area-inset-top) + 40px) 26px calc(env(safe-area-inset-bottom) + 32px);display:flex;flex-direction:column;justify-content:center}
+html{background:#141a2c;-webkit-text-size-adjust:100%}
+body{margin:0;min-height:100vh;color:#f3f2ee;font:17px/1.45 Inter,-apple-system,system-ui,sans-serif;background:#141a2c}
+#avvio{position:relative;z-index:0;color:#f3f2ee;box-sizing:border-box;max-width:520px;min-height:100vh;min-height:100dvh;margin:auto;padding:calc(env(safe-area-inset-top) + 40px) 26px calc(env(safe-area-inset-bottom) + 32px);display:flex;flex-direction:column;justify-content:center}
+/* sfondo "Tre sport", lo stesso dell'app: le sfumature si vedono subito, la foto ci si appoggia sopra appena arriva. --k lo dissolve all'uscita */
+#avvio::before{content:"";position:fixed;inset:0;z-index:-1;opacity:var(--k,1);background:var(--foto,url(fondo-sport-tel.jpg)) center/cover no-repeat,radial-gradient(48% 24% at 2% 8%,#5f43ad 30%,transparent),radial-gradient(56% 28% at 98% 40%,#274abd 30%,transparent),radial-gradient(60% 28% at 8% 86%,#0f6549 30%,transparent),#141a2c}
+#avvio.chiaro{color:#15171c;--foto:url(fondo-sport-tel-chiaro.jpg)}
+#avvio.chiaro::before{background:linear-gradient(rgba(44,104,180,.95) 30%,rgba(52,114,190,.82) 45%,rgba(70,134,206,.5) 62%,rgba(96,160,226,.2) 80%,rgba(120,180,240,0)) top/100% calc(env(safe-area-inset-top)*1.9) no-repeat,var(--foto) center/cover no-repeat,#f4f6f8}
+@media (min-width:860px) and (hover:hover) and (pointer:fine){#avvio{--foto:url(fondo-sport.jpg)}#avvio.chiaro{--foto:url(fondo-sport-chiaro.jpg)}}
 #avvio img{border-radius:20px;display:block}
 #avvio h1{margin:18px 0 0;font-size:40px;line-height:1;font-weight:800;letter-spacing:-.05em}
 #gara{visibility:hidden}#gara svg{display:block;overflow:visible;stroke:none}#gara h1{overflow:hidden;line-height:1.15;white-space:nowrap}#gara h1 span{display:inline-block}
-#gara .logo{width:88px;height:88px}#gara .c{fill:none;stroke:#74ee86;stroke-width:58;stroke-linecap:round}#gara .b{fill:#f3f2ee}
-#gara .sport{width:260px;max-width:100%;margin-top:20px;fill:#f3f2ee}#gara .v{fill:#74ee86}#gara .r,#gara .g,#gara .s{fill:none;stroke:#74ee86;stroke-width:7.5}
+#gara .logo{width:104px;height:104px}#gara .logo [stroke]{stroke:#74ee86!important}
+#gara .sport{width:260px;max-width:100%;margin-top:20px;fill:#f3f2ee;--n:#74ee86;--c:#74ee86;--b:#74ee86}#gara .n{--a:var(--n)}#gara .co{--a:var(--c)}#gara .bi{--a:var(--b)}#gara .v{fill:var(--a)}#gara .r,#gara .g,#gara .s{fill:none;stroke:var(--a);stroke-width:7.5}
+#avvio.chiaro .sport{fill:#15171c;--n:#2f86d6;--c:#2fa160;--b:#f08a1d}#avvio.chiaro .g{stroke:#15171c}
 #gara .g{stroke:#f3f2ee;stroke-dasharray:38 113;stroke-linecap:round;opacity:0}#gara .s{stroke-width:5;stroke-linecap:round;opacity:0}#gara .sport g,#gara .g,#gara .v{transform-box:fill-box;transform-origin:50% 50%}
-#avvio p{margin:14px 0 0;color:#b9bdc4}#avvio p b{color:#f3f2ee}
-#avvio ol{margin:20px 0 0;padding:0;list-style:none;counter-reset:n;border-top:1px solid rgba(255,255,255,.12)}
-#avvio li{counter-increment:n;display:grid;grid-template-columns:34px 1fr;padding:13px 0;border-bottom:1px solid rgba(255,255,255,.12)}
+#avvio p{margin:14px 0 0;color:#e2e5ea}#avvio p b{color:#f3f2ee}
+#avvio ol{margin:20px 0 0;padding:0;list-style:none;counter-reset:n;border-top:1px solid rgba(255,255,255,.22)}
+#avvio li{counter-increment:n;display:grid;grid-template-columns:34px 1fr;padding:13px 0;border-bottom:1px solid rgba(255,255,255,.22)}
 #avvio li:before{content:counter(n);font-weight:800;color:#74ee86}
-#avvio label{display:block;margin-top:24px;font-size:14px;color:#a6abb3}
+#avvio label{display:block;margin-top:24px;font-size:14px;color:#d9dce2}
 #avvio input{box-sizing:border-box;display:block;width:100%;min-height:50px;margin-top:6px;padding:0 14px;border-radius:12px;border:1px solid #39424b;background:#191d24;color:inherit;font:inherit}
 #avvio button{min-height:50px;margin-top:14px;padding:0 20px;border:0;border-radius:12px;background:#74ee86;color:#0d0f14;font:700 17px Inter,system-ui,sans-serif;cursor:pointer}
 #avvio button.alt{background:none;border:1px solid #4a545e;color:#f3f2ee;font-weight:600}#avvio button:disabled{opacity:.5}
-#avvio .err{color:#ff9b8a}#avvio .err:empty{display:none}#avvio small{display:block;margin-top:18px;font-size:14px;line-height:1.45;color:#a6abb3}
+#avvio .err{color:#ff9b8a}#avvio .err:empty{display:none}#avvio small{display:block;margin-top:18px;font-size:14px;line-height:1.45;color:#d9dce2}
 #avvio a{color:#74ee86}#avvio :focus-visible{outline:3px solid #74ee86;outline-offset:2px}
-#avvio.sopra{position:fixed;inset:0;z-index:99;max-width:none;padding-left:max(26px,calc(50% - 234px));padding-right:max(26px,calc(50% - 234px));background:radial-gradient(75% 380px at 100% 0,rgba(38,92,50,.62),rgba(13,15,20,0) 100%) no-repeat,#0d0f14;touch-action:none;overflow:hidden}
+#avvio.sopra{position:fixed;inset:0;z-index:99;max-width:none;padding-left:max(26px,calc(50% - 234px));padding-right:max(26px,calc(50% - 234px));touch-action:none;overflow:hidden}
 #avvio[hidden]{display:none}
 #avvio button[hidden]{display:none}
