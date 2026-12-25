@@ -1,11 +1,11 @@
 /* Avvio: apre l'app, che qui è cifrata. Il codice per aprirla sta solo nel tuo link e sul tuo telefono. */
 (() => {
   const L = { get: k => { try { return localStorage.getItem(k) } catch (e) { return null } }, set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v) } catch (e) { } } };
-  const p2 = n => String(n).padStart(2, '0'), ymd = d => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`, born = ymd(new Date()), nato = performance.now(), DURATA = 3000, box = document.getElementById('avvio');
+  const p2 = n => String(n).padStart(2, '0'), ymd = d => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`, born = ymd(new Date()), nato = performance.now(), box = document.getElementById('avvio');
   const alone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches, ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const code = s => (String(s || '').match(/(?:k=|^\s*)([\w-]{43})\s*$/) || [])[1] || null;
   const inHash = code((location.hash.match(/k=[\w-]{43}/) || [])[0]); if (inHash) L.set('coach.codice', inHash);
-  const page = h => { box.innerHTML = `<img src="icona-180.png" alt="" width="88" height="88"><h1>Coach Claudio</h1>${h}`; box.hidden = false };
+  const page = h => { box.className = ''; box.removeAttribute('style'); box.innerHTML = `<img src="icona-180.png" alt="" width="88" height="88"><h1>Coach Claudio</h1>${h}`; box.hidden = false };
   const $ = s => box.querySelector(s);
 
   /* archivio sul telefono */
@@ -40,17 +40,48 @@
       try { await Coach.check(k); if (k !== Coach.key()) await db.clear(); L.set('coach.chiave', k); location.reload() } catch (x) { b.disabled = false; b.textContent = 'Collega'; $('.err').textContent = x.code === 'key' ? 'Intervals non accetta questa chiave. Copiala di nuovo tutta intera.' : x.it || 'Non riesco a provarla adesso.' }
     };
   }
-  /* la schermata d'apertura resta 3 secondi: intanto, sotto, l'app si carica */
-  function copri() {
-    box.classList.add('sopra');
-    setTimeout(() => { box.classList.add('via'); setTimeout(() => { box.hidden = true; box.innerHTML = ''; box.className = '' }, 250) }, Math.max(0, DURATA - (performance.now() - nato)));
+  /* Apertura "La gara": nuotatore, corridore e ciclista arrivano, si muovono sul posto e dopo 3 secondi scattano via.
+     Intanto, sotto, l'app si carica; se non è ancora pronta gli atleti continuano ad aspettarla. */
+  let pronta = false;
+  function gara() {
+    const w = document.getElementById('gara'), q = s => [...w.querySelectorAll(s)], DURATA = 3, USCITA = .5;
+    const [logo, sport] = q('svg'), [fondo] = q('.f'), [anello] = q('.c'), barre = q('.b'), [nome] = q('h1 span'), atleti = q('.sport>g'), [onda] = q('path.v'), giri = q('.g'), scie = q('.s'), ALTE = [56, 92, 128];
+    const calmo = matchMedia('(prefers-reduced-motion:reduce)').matches, tra = (t, a, b) => Math.min(1, Math.max(0, (t - a) / (b - a))), frena = x => 1 - (1 - x) ** 3, morbido = x => x < .5 ? 4 * x ** 3 : 1 - (2 - 2 * x) ** 3 / 2, molla = x => 1 + 2.2 * (x - 1) ** 3 + 1.2 * (x - 1) ** 2;
+    const muovi = (e, v) => { e.style.transform = v }, vedi = (e, v) => { e.style.opacity = v };
+    function entra(t, x) {
+      const largo = box.clientWidth * 620 / sport.clientWidth, respiro = tra(t, 1.5, 2), c = morbido(tra(t, .2, .8));
+      vedi(fondo, tra(t, .2, .6)); anello.style.strokeDasharray = `${c * 100} 200`; vedi(anello, c > 0 ? 1 : 0);
+      barre.forEach((b, i) => { const h = Math.max(0, ALTE[i] * molla(tra(t, .5 + i * .08, .85 + i * .08)) * (1 - respiro * .32 * (.5 - .5 * Math.cos((t - 1.5) * 5 - i * 1.1)))); b.setAttribute('height', h); b.setAttribute('y', 318 - h) });
+      muovi(nome, `translateY(${(1 - frena(tra(t, .3, .7))) * 110}%)`);
+      atleti.forEach((e, i) => {
+        const a = .02 + (2 - i) * .13, k = tra(t, a, a + .75), u = x < 0 ? 0 : tra(x, (2 - i) * .06, .42 + (2 - i) * .04);
+        const dx = -(1 - frena(k)) * (largo * .75 + i * 60) + u ** 3 * largo * 1.15 + u * 40, v = Math.max(k > 0 ? (1 - k) ** 2 : 0, u);
+        muovi(e, i === 0 ? `translate(${dx}px,${Math.sin(t * 5) * 5}px) rotate(${Math.sin(t * 5 + .8) * 4}deg)` : i === 1 ? `translate(${dx}px,${-Math.abs(Math.sin(t * 8.25)) * 13}px) rotate(${Math.sin(t * 16.5) * 2.5 + v * 5}deg)` : `translate(${dx}px,${Math.sin(t * 9.9) * 1.5}px) rotate(${-v * 3}deg)`);
+        muovi(scie[i], `translateX(${dx}px)`); vedi(scie[i], Math.min(1, v * 1.3) * .75);
+      });
+      muovi(onda, `translateX(${Math.sin(t * 5) * 7}px) scaleY(${1 + Math.sin(t * 5 + 1) * .28})`);
+      giri.forEach(g => { vedi(g, 1); muovi(g, `rotate(${t * 330 + (x > 0 ? x * x * 2600 : 0)}deg)`) });
+    }
+    function esce(x) {
+      const k = 1 - tra(x, .1, .42), o = 1 - frena(tra(x, 0, .26)); vedi(logo, o); vedi(nome, o); if (calmo) vedi(sport, o);
+      box.style.pointerEvents = 'none'; box.style.background = `radial-gradient(75% 380px at 100% 0,rgba(38,92,50,${.62 * k}),rgba(13,15,20,0) 100%) no-repeat,rgba(13,15,20,${k})`;
+    }
+    let fine = 0;
+    function passo() {
+      if (!w.isConnected) return;
+      const ora = performance.now(), t = (ora - nato) / 1000; if (!fine && pronta && t >= DURATA) fine = ora;
+      const x = fine ? (ora - fine) / 1000 : -1;
+      if (x >= USCITA) { box.hidden = true; box.innerHTML = ''; box.className = ''; box.removeAttribute('style'); return }
+      if (!calmo) entra(t * .8, x); if (fine) esce(x); requestAnimationFrame(passo);
+    }
+    w.style.visibility = 'visible'; passo();
   }
   async function start(tried) {
     if (ios && !alone && !L.get('coach.qui')) return askInstall();
     try { app = app || await unlock() } catch (e) { return page('<p>Non riesco a scaricare l’app. Controlla la rete e riprova.</p><button id="r">Riprova</button>'), $('#r').onclick = () => location.reload() }
     if (!app) return askCode(tried);
     if (!window.claude) await run(app.ponte); if (!Coach.key()) return askKey();
-    copri(); const st = document.createElement('style'); st.textContent = app.css; document.head.append(st);
+    pronta = true; if (!document.getElementById('gara')) { box.hidden = true; box.innerHTML = '' } const st = document.createElement('style'); st.textContent = app.css; document.head.append(st);
     const h = document.createElement('div'); h.id = 'app'; h.innerHTML = app.html; document.body.append(...h.childNodes);
     if (/k=/.test(location.hash)) history.replaceState(null, '', location.pathname);
     for (const s of app.js) await run(s);
@@ -59,5 +90,5 @@
   /* il giorno è cambiato mentre l'app era in secondo piano: riparte da oggi */
   addEventListener('visibilitychange', () => { if (!document.hidden && ymd(new Date()) !== born && !document.querySelector('dialog[open]')) location.reload() });
   navigator.serviceWorker?.register('sw.js').catch(() => { });
-  start();
+  start(); if (document.getElementById('gara')) gara();
 })();
