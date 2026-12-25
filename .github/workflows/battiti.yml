@@ -1,0 +1,22 @@
+name: Battiti della giornata
+on:
+  schedule:
+    - cron: '11,41 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: battiti
+jobs:
+  battiti:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PRONTO: ${{ secrets.GARMIN_KEY != '' }}
+    steps:
+      - uses: actions/checkout@v5
+        if: env.PRONTO == 'true'
+      - name: Leggi da Garmin, cifra e salva nel ramo dati
+        if: env.PRONTO == 'true'
+        env:
+          GARMIN_KEY: ${{ secrets.GARMIN_KEY }}
+        run: bash .github/battiti.sh
