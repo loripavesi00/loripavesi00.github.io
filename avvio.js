@@ -49,7 +49,7 @@
       try { await Coach.check(k); if (k !== Coach.key()) await db.clear(); L.set('coach.chiave', k); location.reload() } catch (x) { b.disabled = false; b.textContent = 'Collega'; $('.err').textContent = x.code === 'key' ? 'Intervals non accetta questa chiave. Copiala di nuovo tutta intera.' : x.it || 'Non riesco a provarla adesso.' }
     };
   }
-  /* Apertura "La gara": nuotatore, corridore e ciclista arrivano, si muovono sul posto e dopo 3 secondi scattano via.
+  /* Apertura "La gara": nuotatore, ciclista e corridore arrivano, si muovono sul posto e dopo 3 secondi scattano via.
      Intanto, sotto, l'app si carica; se non è ancora pronta gli atleti continuano ad aspettarla. */
   let pronta = false;
   function gara() {
@@ -64,7 +64,7 @@
       atleti.forEach((e, i) => {
         const a = .02 + (2 - i) * .13, k = tra(t, a, a + .75), u = x < 0 ? 0 : tra(x, (2 - i) * .06, .42 + (2 - i) * .04);
         const dx = -(1 - frena(k)) * (largo * .75 + i * 60) + u ** 3 * largo * 1.15 + u * 40, v = Math.max(k > 0 ? (1 - k) ** 2 : 0, u);
-        muovi(e, i === 0 ? `translate(${dx}px,${Math.sin(t * 5) * 5}px) rotate(${Math.sin(t * 5 + .8) * 4}deg)` : i === 1 ? `translate(${dx}px,${-Math.abs(Math.sin(t * 8.25)) * 13}px) rotate(${Math.sin(t * 16.5) * 2.5 + v * 5}deg)` : `translate(${dx}px,${Math.sin(t * 9.9) * 1.5}px) rotate(${-v * 3}deg)`);
+        muovi(e, i === 0 ? `translate(${dx}px,${Math.sin(t * 5) * 5}px) rotate(${Math.sin(t * 5 + .8) * 4}deg)` : i === 1 ? `translate(${dx}px,${Math.sin(t * 9.9) * 1.5}px) rotate(${-v * 3}deg)` : `translate(${dx}px,${-Math.abs(Math.sin(t * 8.25)) * 13}px) rotate(${Math.sin(t * 16.5) * 2.5 + v * 5}deg)`);
         muovi(scie[i], `translateX(${dx}px)`); vedi(scie[i], Math.min(1, v * 1.3) * .75);
       });
       muovi(onda, `translateX(${Math.sin(t * 5) * 7}px) scaleY(${1 + Math.sin(t * 5 + 1) * .28})`);
