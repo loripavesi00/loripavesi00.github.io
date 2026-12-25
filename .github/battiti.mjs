@@ -32,17 +32,22 @@ function riduci(j, giorno) {
   return { d: giorno, at: Date.now(), rip: j?.restingHeartRate || null, min: j?.minHeartRate || null, max: j?.maxHeartRate || null, rip7: j?.lastSevenDaysAvgRestingHeartRate || null, v };
 }
 const oggi = new Date(Date.now() + fuso(Date.now())).toISOString().slice(0, 10), meno = n => new Date(Date.parse(oggi) - n * 864e5).toISOString().slice(0, 10), tutti = new Date().getUTCHours() === 3;
-let err = null, n = 0;
+let err = null, n = 0, tok = null;
 try {
   const t = await chiama('/personalapitoken-service/personal-api/personal-api-key/token', { method: 'POST', headers: { Authorization: 'ApiKey ' + KEY } });
-  let tok = t; try { const j = JSON.parse(t); tok = typeof j === 'string' ? j : j.access_token || j.accessToken || j.token } catch (e) { } if (!tok) throw errore('garmin');
+  tok = t; try { const j = JSON.parse(t); tok = typeof j === 'string' ? j : j.access_token || j.accessToken || j.token } catch (e) { } if (!tok) throw errore('garmin');
   for (let i = 0; i < GIORNI; i++) { // gli ultimi tre giorni sempre, gli altri se mancano o una volta per notte
     const g = meno(i); if (i > 2 && !tutti && fs.existsSync(path.join(dir, g + '.bin'))) continue;
     const r = await chiama('/wellness-service/wellness/dailyHeartRate?date=' + g, { headers: { Authorization: 'Bearer ' + String(tok).trim(), Accept: 'application/json' } });
     await salva(g, riduci(r ? JSON.parse(r) : null, g)); n++; await new Promise(r => setTimeout(r, 700));
   }
 } catch (e) { err = e.c || 'garmin' }
+let vo = 'no';
+if (tok && err !== 'chiave') try { // un anno di VO2max; se fallisce resta il file di prima e i battiti non ne risentono
+  const r = await chiama(`/metrics-service/metrics/maxmet/daily/${meno(364)}/${oggi}`, { headers: { Authorization: 'Bearer ' + String(tok).trim(), Accept: 'application/json' } });
+  if (r) { await salva('vo2max', { at: Date.now(), r: JSON.parse(r) }); vo = 'sì' }
+} catch (e) { vo = e.c || 'errore' }
 const tieni = new Set(Array.from({ length: GIORNI }, (_, i) => meno(i) + '.bin'));
 for (const f of fs.readdirSync(dir)) if (/^\d{4}-\d\d-\d\d\.bin$/.test(f) && !tieni.has(f)) fs.rmSync(path.join(dir, f));
 await salva('stato', { at: Date.now(), err });
-console.log(err ? 'Non riuscito: ' + err : 'Fatto', '- giorni letti:', n);
+console.log(err ? 'Non riuscito: ' + err : 'Fatto', '- giorni letti:', n, '- VO2max:', vo);
