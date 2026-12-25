@@ -89,10 +89,11 @@ async function load(a,b,quick){if(S.demo||!cal)return;
   if(!r.cached)fresh=Date.now();return r.cached}}
 const spans=()=>{const[a,b]=range(),t=now(),v=[plus(a,-1),plus(b,1)],n=[plus(t,-1),plus(t,31)];return n[0]<=plus(v[1],1)&&n[1]>=plus(v[0],-1)?[[v[0]<n[0]?v[0]:n[0],v[1]>n[1]?v[1]:n[1]]]:[v,n]};
 let turn=0;
+const empty=()=>{const v=window.Ponte?.vuoto();if(v){S.calMsg=S.msg=v;drawNote()}};
 async function sync(first){if(S.demo||!cal)return;const me=++turn,m=S.day.slice(0,7);
  const show=()=>{seen.add(m);S.err='';if(S.day.startsWith(m))S.state='ok';if(S.msg===S.calMsg)S.msg='';S.calMsg='';build();const n=JSON.stringify([S.docs,S.day,S.state]);if(n!==last){last=n;render()}else{drawNote();stamp()}};
- try{const sp=spans();if(first){const c=await Promise.all(sp.map(x=>load(...x,true)));if(me!==turn)return;show();if(!c.some(Boolean))return}
-  await Promise.all(sp.map(x=>load(...x)));if(me===turn)show()}
+ try{const sp=spans();if(first){const c=await Promise.all(sp.map(x=>load(...x,true)));if(me!==turn)return;show();if(!c.some(Boolean))return empty()}
+  await Promise.all(sp.map(x=>load(...x)));if(me===turn){show();empty()}}
  catch(e){if(me!==turn||S.demo)return;S.err=why(e);
   if(DENY.test(e?.code||'')||!seen.has(m)){if(DENY.test(e?.code||'')){ev.clear();seen.clear()}S.state='cal';build();last='';render()}
   else{S.calMsg=S.msg='Google Calendar non risponde: i turni potrebbero non essere aggiornati.';drawNote()}}}
@@ -193,7 +194,8 @@ function demoOff(){S.demo=false;S.docs=S.real.docs;S.state=S.real.state;S.day=no
 
 /* azioni */
 const go=()=>{if(!S.demo&&S.state!=='none')S.state=seen.has(S.day.slice(0,7))?'ok':'load';render();follow()};
-const act={link(){if(Ponte.link($('codice').value))act.retry();else toast('Questo codice non è completo. Copialo di nuovo per intero.')},
+const act={link(){if(Ponte.link($('codice').value))act.retry();else toast('Questo link non è completo. Copialo di nuovo per intero.')},
+ async incolla(){let t='';try{t=await navigator.clipboard.readText()}catch{$('codice')?.focus();return toast('Tieni premuto nel campo e scegli Incolla.')}$('codice').value=t;act.link()},
  move(e){S.day=key(new Date(+S.day.slice(0,4),+S.day.slice(5,7)-1+ +e.n,1,12));go()},
  today(){S.day=now();go()},
  tap(e){open.edit(e.d,between(e.d,e.d)[0]?.id)},edit(e){open.edit(e.d,e.s)},close,types(){open.types()},demoOn,demoOff,cycle(){open.cycle()},
