@@ -3,9 +3,6 @@ on:
   schedule:
     - cron: '11,41 * * * *'
   workflow_dispatch:
-  push:
-    branches: [claude/project-thread-1r3i73]
-    paths: ['.github/**']
 permissions:
   contents: write
 concurrency: battiti
@@ -13,10 +10,13 @@ jobs:
   battiti:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      PRONTO: ${{ secrets.GARMIN_KEY != '' }}
     steps:
-      - uses: actions/checkout@v4
-      - name: PROVA risposta di Garmin
-        run: |
-          curl -s -o /tmp/o -w 'token %{http_code}\n' -X POST -H 'Authorization: ApiKey prova' https://personal.connectapi.garmin.com/personalapitoken-service/personal-api/personal-api-key/token; head -c 300 /tmp/o; echo
-          curl -s -o /tmp/o -w 'battiti %{http_code}\n' -H 'Authorization: Bearer prova' 'https://personal.connectapi.garmin.com/wellness-service/wellness/dailyHeartRate?date=2026-12-24'; head -c 300 /tmp/o
-          echo "::notice title=prova::$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Authorization: ApiKey prova' https://personal.connectapi.garmin.com/personalapitoken-service/personal-api/personal-api-key/token)"
+      - uses: actions/checkout@v5
+        if: env.PRONTO == 'true'
+      - name: Leggi da Garmin, cifra e salva nel ramo dati
+        if: env.PRONTO == 'true'
+        env:
+          GARMIN_KEY: ${{ secrets.GARMIN_KEY }}
+        run: bash .github/battiti.sh
