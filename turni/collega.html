@@ -1,25 +1,44 @@
 <!DOCTYPE html>
 <html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'">
-<meta name="referrer" content="no-referrer"><meta name="robots" content="noindex, nofollow"><title>Collega il calendario</title><link rel="icon" href="icona-192.png"><link rel="stylesheet" href="app.css">
-<style>main.guida{margin:0 auto;max-width:720px;padding:40px 20px 80px}.guida h1{margin:14px 0}.guida ol{padding:0;margin:28px 0;list-style:none;counter-reset:p}.guida li{counter-increment:p;position:relative;padding:18px 0 18px 58px;border-top:1px solid var(--line)}.guida li::before{content:counter(p);position:absolute;left:0;top:16px;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:var(--quiet);font-weight:600}.guida h2{margin-bottom:4px}.guida p+p,.guida p+button{margin-top:10px}.guida a{color:inherit}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;background:var(--quiet);border-radius:16px;padding:16px}summary{cursor:pointer;padding:10px 0}.guida img{border-radius:22%}.guida input{display:block;width:100%;margin-top:12px}#esito{margin-top:12px;font-weight:600}#qr{width:220px;background:#fff;border-radius:16px;overflow:hidden;margin:14px 0}#qr:empty{display:none}#qr svg{display:block;width:100%;height:auto}</style></head><body>
-<main class="guida"><img src="icona-180.png" width="72" height="72" alt=""><h1>Collega il calendario</h1>
-<p>Si fa una volta sola, dal Mac, in circa cinque minuti. Crei un piccolo script nel tuo account Google: legge e modifica i turni nel tuo calendario e li passa solo alla tua app.</p>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer"><meta name="robots" content="noindex, nofollow"><title>Collega il file Presenze</title><link rel="icon" href="icona-192.png"><link rel="stylesheet" href="app.css">
+<style>main.guida{margin:0 auto;max-width:720px;padding:40px 20px 80px}.guida h1{margin:14px 0}.guida ol{padding:0;margin:28px 0;list-style:none;counter-reset:p}.guida li{counter-increment:p;position:relative;padding:18px 0 18px 58px;border-top:1px solid var(--line)}.guida li::before{content:counter(p);position:absolute;left:0;top:16px;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:var(--quiet);font-weight:600}.guida h2{margin-bottom:4px;font-size:19px}.guida p+p,.guida p+button{margin-top:10px}.guida a{color:inherit}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;background:var(--quiet);border-radius:16px;padding:16px}summary{cursor:pointer;padding:10px 0}.guida img{border-radius:22%}.guida input{display:block;width:100%;margin-top:12px}#esito{margin-top:12px;font-weight:600}#qr{width:220px;background:#fff;border-radius:16px;overflow:hidden;margin:14px 0}#qr:empty{display:none}#qr svg{display:block;width:100%;height:auto}</style></head><body>
+<main class="guida"><img src="icona-180.png" width="72" height="72" alt=""><h1>Collega il file Presenze e il calendario</h1>
+<p>Si fa una volta sola, dal Mac, in circa cinque minuti. Un piccolo script nel tuo account Google legge i turni dal file Presenze e li porta nel calendario e nell’app.</p>
+<p><b>Se l’app è già collegata</b> bastano i passi da 1 a 4: sull’iPhone non devi rifare niente.</p>
 <ol>
 <li><h2>Copia lo script</h2><button class="main" id="copia">Copia lo script</button></li>
-<li><h2>Incollalo su Google</h2><p>Apri <a href="https://script.google.com/home" target="_blank" rel="noopener">script.google.com</a> con <b>l’account Google che ha il calendario dei turni</b>: lo script legge solo il calendario dell’account in cui lo crei. Se in quell’account hai già un progetto per i turni apri quello, altrimenti premi “Nuovo progetto”.</p><p>Clicca dentro il codice, premi Cmd + A, poi Cmd + V per sostituire tutto, poi Cmd + S per salvare.</p><p>Se Google dice “Impossibile aprire il file in questo momento”, di solito nel browser ci sono più account Google e ne sta usando un altro. Apri script.google.com in una finestra in incognito ed entra solo con l’account dei turni.</p></li>
-<li><h2>Pubblicalo</h2><p>In alto a destra premi il pulsante blu del deployment.</p><p><b>Se il progetto era già pubblicato:</b> scegli “Gestisci deployment”, premi la matita, in “Versione” scegli <b>Nuova versione</b> e conferma.</p><p><b>Se è la prima volta:</b> scegli “Nuovo deployment”, premi l’ingranaggio e scegli <b>App web</b>. In “Esegui come” lascia te stesso, in “Chi può accedere” scegli <b>Chiunque</b>, poi conferma.</p><p>Se Google chiede l’autorizzazione, concedila. L’avviso “app non verificata” compare perché lo script è tuo: premi “Avanzate”, poi il link per continuare, poi “Consenti”.</p></li>
-<li><h2>Incolla qui l’URL dell’app web</h2><p>Alla fine Google mostra l’URL dell’app web, che termina con <b>/exec</b>. Copialo e incollalo qui senza aprirlo: controllo subito se funziona.</p><input id="url" aria-label="URL dell’app web" autocomplete="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec"><p><button class="main" id="prova">Controlla</button></p><p id="esito" role="status"></p></li>
-<li><h2>Passa all’iPhone</h2><p id="dopo">Quando il controllo riesce, qui compare un codice QR.</p><div id="qr"></div><p>Se hai già l’icona Turni sull’iPhone, eliminala. Inquadra il codice con la fotocamera, apri il link in Safari e controlla di vedere i turni. Poi tocca Condividi e “Aggiungi alla schermata Home”.</p><p>Se aprendo l’icona l’app chiede il link, torna in Safari, tocca <b>Copia il link</b>, poi apri l’icona e tocca <b>Incolla il link</b>.</p><p>Il codice e l’URL danno accesso ai tuoi turni: non condividerli.</p></li>
+<li><h2>Incollalo su Google</h2><p>Apri <a href="https://script.google.com/home" target="_blank" rel="noopener">script.google.com</a> con <b>l’account Google che ha il calendario dei turni e il file Presenze</b>. Apri il progetto dei turni che hai già, oppure premi “Nuovo progetto”.</p><p>Clicca dentro il codice, premi Cmd + A, poi Cmd + V per sostituire tutto, poi Cmd + S per salvare.</p><p>Se Google dice “Impossibile aprire il file in questo momento”, di solito nel browser ci sono più account Google e ne sta usando un altro. Apri script.google.com in una finestra in incognito ed entra solo con l’account dei turni.</p></li>
+<li><h2>Dai i permessi</h2><p>Sopra il codice, nel menu delle funzioni scegli <b>prepara</b>, poi premi <b>Esegui</b>. Google chiede il permesso per Calendar, per Drive e per il controllo automatico.</p><p>Su Drive lo script legge soltanto Turni.csv, il file che Presenze scrive a ogni salvataggio. L’avviso “app non verificata” compare perché lo script è tuo: premi “Avanzate”, poi il link per continuare, poi “Consenti”.</p><p>Quando in basso leggi “Tutto pronto”, continua.</p></li>
+<li><h2>Pubblicalo</h2><p>In alto a destra premi il pulsante blu del deployment.</p><p><b>Se il progetto era già pubblicato:</b> scegli “Gestisci deployment”, premi la matita, in “Versione” scegli <b>Nuova versione</b> e conferma. L’app sull’iPhone si aggiorna da sola.</p><p><b>Se è la prima volta:</b> scegli “Nuovo deployment”, premi l’ingranaggio e scegli <b>App web</b>. In “Esegui come” lascia te stesso, in “Chi può accedere” scegli <b>Chiunque</b>, poi conferma.</p></li>
+<li><h2>Controlla che funzioni</h2><p>Google mostra l’URL dell’app web, che termina con <b>/exec</b>. Copialo e incollalo qui senza aprirlo.</p><input id="url" aria-label="URL dell’app web" autocomplete="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec"><p><button class="main" id="prova">Controlla</button></p><p id="esito" role="status"></p></li>
+<li><h2>Passa all’iPhone, solo la prima volta</h2><p id="dopo">Quando il controllo riesce, qui compare un codice QR.</p><div id="qr"></div><p>Inquadra il codice con la fotocamera, apri il link in Safari e controlla di vedere i turni. Poi tocca Condividi e “Aggiungi alla schermata Home”.</p><p>Se aprendo l’icona l’app chiede il link, torna in Safari, tocca <b>Copia il link</b>, poi apri l’icona e tocca <b>Incolla il link</b>.</p><p>Il codice e l’URL danno accesso ai tuoi turni: non condividerli.</p></li>
 </ol>
 <p>Per scollegare tutto, elimina il progetto da script.google.com.</p>
 <details><summary>Vedi lo script</summary><pre id="codice">/**
- * Ponte tra l&#x27;app &quot;I miei turni&quot; e il tuo Google Calendar.
- * Gira nel tuo account Google. L&#x27;indirizzo dell&#x27;app web (quello che finisce con /exec) è la chiave: chi ce l&#x27;ha può vedere e
- * cambiare i turni, quindi non condividerlo. Per annullarlo, archivia il deployment e creane uno nuovo.
+ * Ponte tra l&#x27;app &quot;I miei turni&quot;, il file Presenze e il tuo Google Calendar. Gira nel tuo account Google.
+ *
+ * Il file Presenze, a ogni salvataggio, scrive Turni.csv sul tuo Drive. Questo script lo legge e porta nel calendario solo i giorni
+ * che sono cambiati nel file. Da Drive legge soltanto Turni.csv e non modifica nessun file.
+ *
+ * L&#x27;indirizzo dell&#x27;app web (quello che finisce con /exec) è la chiave: chi ce l&#x27;ha può vedere e cambiare i turni, quindi non
+ * condividerlo. Per annullarlo, archivia il deployment e creane uno nuovo.
  */
+
+/* Da eseguire una volta dall&#x27;editor: chiede i permessi, legge il file e accende il controllo automatico. */
+function prepara() {
+  ScriptApp.getProjectTriggers().filter(t =&gt; t.getHandlerFunction() === &#x27;controlla&#x27;).forEach(t =&gt; ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger(&#x27;controlla&#x27;).timeBased().everyMinutes(5).create();
+  memoria().setProperty(&#x27;file:auto&#x27;, &#x27;1&#x27;);
+  const fine = Date.now() + 240000;
+  while (!sincronizza() &amp;&amp; Date.now() &lt; fine) Utilities.sleep(500);
+  const s = stato();
+  Logger.log(s.manca ? &#x27;Non trovo Turni.csv su questo Google Drive. Controlla di essere nell’account giusto.&#x27; : &#x27;Tutto pronto. Turni letti dal file: &#x27; + Object.keys(s.giorni).length);
+}
+function controlla() { try { sincronizza(); } catch (e) { console.warn(e); } }
+
 function doGet() {
-  return HtmlService.createHtmlOutput(&#x27;&lt;div style=&quot;font:18px/1.5 -apple-system,system-ui,sans-serif;max-width:30em;margin:12vh auto;padding:0 24px;color:#262130&quot;&gt;&lt;h1 style=&quot;font-weight:500&quot;&gt;Lo script funziona&lt;/h1&gt;&lt;p&gt;Copia l’indirizzo di questa pagina, torna nella guida e incollalo nel passo 4.&lt;/p&gt;&lt;/div&gt;&#x27;).setTitle(&#x27;I miei turni&#x27;);
+  return HtmlService.createHtmlOutput(&#x27;&lt;div style=&quot;font:18px/1.5 -apple-system,system-ui,sans-serif;max-width:30em;margin:12vh auto;padding:0 24px;color:#1a1a1a&quot;&gt;&lt;h1&gt;Lo script funziona&lt;/h1&gt;&lt;p&gt;Copia l’indirizzo di questa pagina, torna nella guida e incollalo nell’ultimo passo.&lt;/p&gt;&lt;/div&gt;&#x27;).setTitle(&#x27;I miei turni&#x27;);
 }
 
 function doPost(e) {
@@ -32,29 +51,118 @@ function doPost(e) {
   return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
 }
 
+const FILE = &#x27;Turni.csv&#x27;, SEGNO = &#x27;[Turni-Presenze]&#x27;;
+const memoria = () =&gt; PropertiesService.getScriptProperties();
+const agenda = () =&gt; CalendarApp.getDefaultCalendar();
 const giorno = d =&gt; Utilities.formatDate(d, Session.getScriptTimeZone(), &#x27;yyyy-MM-dd&#x27;);
 const data = s =&gt; { const x = String(s).slice(0, 10).split(&#x27;-&#x27;).map(Number); if (x.length !== 3 || x.some(isNaN)) throw new Error(&#x27;data non valida&#x27;); return new Date(x[0], x[1] - 1, x[2], 12); };
-const mezzanotte = s =&gt; { const d = data(s); d.setHours(0, 0, 0, 0); return d; };
-const evento = id =&gt; { const e = CalendarApp.getDefaultCalendar().getEventById(String(id) + &#x27;@google.com&#x27;) || CalendarApp.getDefaultCalendar().getEventById(String(id)); if (!e) throw new Error(&#x27;evento non trovato&#x27;); if (e.isRecurringEvent()) throw new Error(&#x27;evento ripetuto&#x27;); return e; };
+const mezzanotte = (s, piu) =&gt; { const d = data(s); d.setHours(0, 0, 0, 0); if (piu) d.setDate(d.getDate() + piu); return d; };
+const evento = id =&gt; { const e = agenda().getEventById(String(id) + &#x27;@google.com&#x27;) || agenda().getEventById(String(id)); if (!e) throw new Error(&#x27;evento non trovato&#x27;); if (e.isRecurringEvent()) throw new Error(&#x27;evento ripetuto&#x27;); return e; };
+const norma = s =&gt; String(s || &#x27;&#x27;).trim().toLowerCase().replace(/^mattina\b/, &#x27;mattino&#x27;);
+const diTurno = s =&gt; /^(straord\. |mattino|pomeriggio|notte|riposo|ferie|permesso|malattia|giornata|fermata)/.test(norma(s));
+function crea(nome, g) {
+  const e = agenda().createAllDayEvent(String(nome).slice(0, 100), data(g), { description: SEGNO });
+  e.removeAllReminders(); try { e.setTransparency(CalendarApp.EventTransparency.TRANSPARENT); } catch (x) { } return e;
+}
 
+/* ---------- file Presenze ---------- */
+function cercaFile() {
+  let f = null; const i = DriveApp.searchFiles(&#x27;title = &quot;&#x27; + FILE + &#x27;&quot; and trashed = false and &quot;me&quot; in owners&#x27;);
+  while (i.hasNext()) { const x = i.next(); if (!f || x.getLastUpdated() &gt; f.getLastUpdated()) f = x; }
+  return f;
+}
+/* Righe &quot;2026-01-31;Notte&quot;. Se un giorno compare due volte vale l&#x27;ultima riga, come nel widget.
+   Un mese intero di soli riposi è un mese non ancora compilato: si lascia stare e si segnala. */
+function leggiRighe(testo) {
+  const o = {}, mesi = {}, vuoti = [];
+  testo.split(/\r?\n/).forEach(r =&gt; { const m = /^\s*(\d{4}-\d{2}-\d{2})\s*;\s*(.*?)\s*$/.exec(r); if (m &amp;&amp; m[2]) o[m[1]] = m[2].slice(0, 60); });
+  for (const g in o) (mesi[g.slice(0, 7)] = mesi[g.slice(0, 7)] || []).push(g);
+  for (const m in mesi) if (mesi[m].length &gt; 27 &amp;&amp; mesi[m].every(g =&gt; norma(o[g]) === &#x27;riposo&#x27;)) { vuoti.push(m); mesi[m].forEach(g =&gt; delete o[g]); }
+  return { giorni: o, vuoti: vuoti };
+}
+const leggiJ = (k, vuoto) =&gt; { const s = memoria().getProperty(k); return s ? JSON.parse(s) : vuoto; };
+function giorniLetti() { const p = memoria().getProperties(), o = {}; for (const k in p) if (/^file:\d{4}-\d{2}$/.test(k)) Object.assign(o, JSON.parse(p[k])); return o; }
+function salvaGiorni(giorni, mesi) {
+  const p = {}; mesi.forEach(m =&gt; p[&#x27;file:&#x27; + m] = {});
+  for (const g in giorni) if (p[&#x27;file:&#x27; + g.slice(0, 7)]) p[&#x27;file:&#x27; + g.slice(0, 7)][g] = giorni[g];
+  for (const k in p) p[k] = JSON.stringify(p[k]);
+  memoria().setProperties(p);
+}
+const scatto = () =&gt; memoria().setProperty(&#x27;file:rev&#x27;, String(Date.now()));
+
+/* Porta nel calendario ciò che è cambiato nel file. Restituisce true quando non resta altro da fare. */
+function sincronizza() {
+  const f = cercaFile(); if (!f) return true;
+  const v = String(f.getLastUpdated().getTime()); if (memoria().getProperty(&#x27;file:v&#x27;) === v) return true;
+  const chiave = LockService.getScriptLock(); if (!chiave.tryLock(500)) return false;
+  try {
+    if (memoria().getProperty(&#x27;file:v&#x27;) === v) return true;
+    const righe = leggiRighe(f.getBlob().getDataAsString(&#x27;UTF-8&#x27;)), nuovi = righe.giorni, letti = giorniLetti(), oggi = giorno(new Date());
+    if (!Object.keys(nuovi).length &amp;&amp; !righe.vuoti.length) throw new Error(&#x27;Turni.csv è vuoto&#x27;);
+    const anni = {}; for (const g in nuovi) anni[g.slice(0, 4)] = 1;
+    /* Un file di un altro anno, o scritto a metà, non cancella niente. */
+    let tolti = Object.keys(letti).filter(g =&gt; anni[g.slice(0, 4)] &amp;&amp; !nuovi[g] &amp;&amp; righe.vuoti.indexOf(g.slice(0, 7)) &lt; 0); if (tolti.length &gt; 31) tolti = [];
+    const futuro = g =&gt; g &gt;= oggi ? &#x27;0&#x27; + g : &#x27;1&#x27; + g;
+    const cambi = Object.keys(nuovi).filter(g =&gt; nuovi[g] !== letti[g]).concat(tolti).sort((a, b) =&gt; futuro(a) &lt; futuro(b) ? -1 : 1);
+    let finito = true;
+    if (cambi.length) {
+      const ord = cambi.slice().sort(), qui = {}, mesi = {}, nov = leggiJ(&#x27;file:novita&#x27;, []), diff = leggiJ(&#x27;file:diff&#x27;, {}), limite = Date.now() + 20000;
+      agenda().getEvents(mezzanotte(ord[0]), mezzanotte(ord[ord.length - 1], 1)).forEach(e =&gt; {
+        if (!e.isAllDayEvent() || e.isRecurringEvent()) return;
+        const g = giorno(e.getAllDayStartDate()), segnato = e.getDescription().indexOf(SEGNO) &gt;= 0;
+        if (!segnato &amp;&amp; !diTurno(e.getTitle())) return; if (!qui[g] || segnato) qui[g] = e;
+      });
+      try {
+        for (const g of cambi) {
+          if (Date.now() &gt; limite) { finito = false; break; }
+          const n = nuovi[g], prima = letti[g], e = qui[g], c = e ? e.getTitle() : &#x27;&#x27;;
+          if (norma(c) !== norma(n)) {
+            if (!prima &amp;&amp; c) { if (g &gt;= oggi) diff[g] = { file: n, cal: c }; }
+            else {
+              if (n) { if (e) e.setTitle(n); else crea(n, g); } else if (norma(c) === norma(prima)) e.deleteEvent();
+              if (prima) nov.unshift({ g: g, da: c, a: n || &#x27;&#x27;, q: Number(v) }); delete diff[g];
+            }
+          } else delete diff[g];
+          if (n) letti[g] = n; else delete letti[g]; mesi[g.slice(0, 7)] = 1;
+        }
+      } finally {
+        salvaGiorni(letti, Object.keys(mesi));
+        memoria().setProperties({ &#x27;file:novita&#x27;: JSON.stringify(nov.slice(0, 40)), &#x27;file:diff&#x27;: JSON.stringify(Object.keys(diff).sort().slice(0, 90).reduce((o, k) =&gt; (o[k] = diff[k], o), {})) });
+        scatto();
+      }
+      memoria().setProperty(&#x27;file:mancano&#x27;, String(finito ? 0 : cambi.length - cambi.filter(g =&gt; nuovi[g] === letti[g]).length));
+    }
+    if (finito) { memoria().setProperties({ &#x27;file:v&#x27;: v, &#x27;file:vuoti&#x27;: JSON.stringify(righe.vuoti) }); scatto(); }
+    return finito;
+  } finally { chiave.releaseLock(); }
+}
+function stato(rev) {
+  const p = memoria(), r = p.getProperty(&#x27;file:rev&#x27;) || &#x27;&#x27;, v = Number(p.getProperty(&#x27;file:v&#x27;) || 0), base = { rev: r, salvato: v, auto: !!p.getProperty(&#x27;file:auto&#x27;), mancano: Number(p.getProperty(&#x27;file:mancano&#x27;) || 0) };
+  if (!v &amp;&amp; !r) return Object.assign(base, { manca: true, giorni: {}, novita: [], diff: {} });
+  if (rev &amp;&amp; rev === r) return Object.assign(base, { uguale: true });
+  return Object.assign(base, { giorni: giorniLetti(), novita: leggiJ(&#x27;file:novita&#x27;, []), diff: leggiJ(&#x27;file:diff&#x27;, {}), vuoti: leggiJ(&#x27;file:vuoti&#x27;, []) });
+}
+
+/* ---------- richieste dell&#x27;app ---------- */
 function voce(e) {
   const rip = e.isRecurringEvent(), tutto = e.isAllDayEvent(), da = tutto ? e.getAllDayStartDate() : e.getStartTime();
   const id = e.getId().replace(/@google\.com$/, &#x27;&#x27;) + (rip ? &#x27;_&#x27; + giorno(da) : &#x27;&#x27;);
-  return { id: id, summary: e.getTitle(), description: e.getDescription().indexOf(&#x27;[Turni-Presenze]&#x27;) &gt;= 0 ? &#x27;[Turni-Presenze]&#x27; : &#x27;&#x27;, locked: rip,
+  return { id: id, summary: e.getTitle(), description: e.getDescription().indexOf(SEGNO) &gt;= 0 ? SEGNO : &#x27;&#x27;, locked: rip,
     start: tutto ? { date: giorno(da) } : { dateTime: da.toISOString() }, end: tutto ? { date: giorno(e.getAllDayEndDate()) } : { dateTime: e.getEndTime().toISOString() } };
 }
-
 /* Manda all&#x27;app solo i turni: gli altri impegni restano qui. */
 const AZIONI = {
-  account: () =&gt; ({ nome: CalendarApp.getDefaultCalendar().getId() }),
-  list_events: q =&gt; ({ events: CalendarApp.getDefaultCalendar().getEvents(mezzanotte(q.startTime), mezzanotte(q.endTime)).map(voce)
+  account: () =&gt; ({ nome: agenda().getId() }),
+  file: q =&gt; { sincronizza(); return stato(q.rev); },
+  scegli: q =&gt; { const g = String(q.giorno), d = leggiJ(&#x27;file:diff&#x27;, {}); if (!d[g]) return stato(); delete d[g]; memoria().setProperty(&#x27;file:diff&#x27;, JSON.stringify(d)); scatto(); return stato(); },
+  list_events: q =&gt; ({ events: agenda().getEvents(mezzanotte(q.startTime), mezzanotte(q.endTime)).map(voce)
     .filter(v =&gt; v.description || (q.names || []).indexOf(String(v.summary).trim().toLowerCase()) &gt;= 0) }),
-  create_event: q =&gt; { const e = CalendarApp.getDefaultCalendar().createAllDayEvent(String(q.summary).slice(0, 100), data(q.startTime), { description: &#x27;[Turni-Presenze]&#x27; }); e.removeAllReminders(); try { e.setTransparency(CalendarApp.EventTransparency.TRANSPARENT); } catch (x) { } return voce(e); },
+  create_event: q =&gt; voce(crea(q.summary, q.startTime)),
   update_event: q =&gt; { const e = evento(q.eventId); e.setTitle(String(q.summary).slice(0, 100)); return voce(e); },
   delete_event: q =&gt; { evento(q.eventId).deleteEvent(); return {}; },
-  db_all: () =&gt; { const p = PropertiesService.getScriptProperties().getProperties(), o = {}; for (const k in p) if (k.indexOf(&#x27;db:&#x27;) === 0) o[k.slice(3)] = JSON.parse(p[k]); return o; },
-  db_set: q =&gt; { if (!/^(impostazioni|extra)\/[\w@.~-]+$/.test(q.path)) throw new Error(&#x27;percorso&#x27;); PropertiesService.getScriptProperties().setProperty(&#x27;db:&#x27; + q.path, JSON.stringify(q.data)); return {}; },
-  db_del: q =&gt; { PropertiesService.getScriptProperties().deleteProperty(&#x27;db:&#x27; + String(q.path)); return {}; }
+  db_all: () =&gt; { const p = memoria().getProperties(), o = {}; for (const k in p) if (k.indexOf(&#x27;db:&#x27;) === 0) o[k.slice(3)] = JSON.parse(p[k]); return o; },
+  db_set: q =&gt; { if (!/^(impostazioni|extra)\/[\w@.~-]+$/.test(q.path)) throw new Error(&#x27;percorso&#x27;); memoria().setProperty(&#x27;db:&#x27; + q.path, JSON.stringify(q.data)); return {}; },
+  db_del: q =&gt; { memoria().deleteProperty(&#x27;db:&#x27; + String(q.path)); return {}; }
 };
 </pre></details>
 </main><script src="qr.js"></script><script src="collega.js"></script></body></html>

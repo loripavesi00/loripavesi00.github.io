@@ -1,16 +1,16 @@
 <!DOCTYPE html>
 <html lang="it"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://script.google.com https://script.googleusercontent.com; manifest-src 'self' data:; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; manifest-src 'self' data:; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer"><meta name="robots" content="noindex, nofollow"><meta name="format-detection" content="telephone=no">
-<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Turni">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="apple-mobile-web-app-title" content="Turni">
+<meta name="theme-color" content="#f2f2f4" media="(prefers-color-scheme:light)"><meta name="theme-color" content="#0c0c0e" media="(prefers-color-scheme:dark)">
 <title>I miei turni</title>
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icona-180.png"><link rel="icon" href="icona-192.png"><link rel="stylesheet" href="app.css">
-<script src="qr.js"></script><script src="ponte.js"></script></head><body>
-<div id="note" role="status"></div>
-<header id="sky"><svg id="stars" viewBox="0 0 1200 260" preserveAspectRatio="xMidYMid slice" fill="#fff" aria-hidden="true"></svg><div id="orb"></div>
-<svg class="land" viewBox="0 0 1200 170" preserveAspectRatio="none" aria-hidden="true"><path id="l1" d="M0 70C140 20 260 84 410 52S690 6 850 48 1080 74 1200 30V170H0Z"/><path id="l2" d="M0 104C180 60 330 122 520 92S860 52 1010 92 1140 104 1200 84V170H0Z"/><path id="l3" d="M0 128C220 152 380 98 610 122S1000 148 1200 112V170H0Z"/></svg>
-<div class="wrap"><p id="kick">I miei turni</p><h1 id="title">I miei turni</h1><p id="sub"></p></div></header>
-<main class="wrap" id="app"><div class="card start"><p>Carico i turni…</p></div></main>
-<dialog id="dlg"></dialog><div id="toast" role="status" hidden></div>
-<script src="app.js"></script></body></html>
+</head><body>
+<div id="invito" hidden></div>
+<main id="app"></main>
+<nav id="tab" aria-label="Sezioni"></nav>
+<dialog id="dlg" aria-labelledby="dT"></dialog>
+<div id="toast" role="status" hidden></div>
+<script src="qr.js"></script><script src="ponte.js"></script><script src="app.js"></script></body></html>
