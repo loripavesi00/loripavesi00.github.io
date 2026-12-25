@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer"><meta name="robots" content="noindex, nofollow"><title>Collega il calendario</title><link rel="icon" href="icona-192.png"><link rel="stylesheet" href="app.css">
+<style>main.guida{margin:0 auto;max-width:720px;padding:40px 20px 80px}.guida h1{margin:14px 0}.guida ol{padding:0;margin:28px 0;list-style:none;counter-reset:p}.guida li{counter-increment:p;position:relative;padding:18px 0 18px 58px;border-top:1px solid var(--line)}.guida li::before{content:counter(p);position:absolute;left:0;top:16px;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:var(--quiet);font-weight:600}.guida h2{margin-bottom:4px}.guida p+p,.guida p+button{margin-top:10px}.guida a{color:inherit}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;background:var(--quiet);border-radius:16px;padding:16px}summary{cursor:pointer;padding:10px 0}.guida img{border-radius:22%}</style></head><body>
+<main class="guida"><img src="icona-180.png" width="72" height="72" alt=""><h1>Collega il calendario</h1>
+<p>Si fa una volta sola, dal Mac, in circa cinque minuti. Crei un piccolo script nel tuo account Google: legge e modifica i turni nel tuo calendario e li passa solo alla tua app.</p>
+<ol>
+<li><h2>Copia lo script</h2><p>Ti serve al passo 2.</p><button class="main" id="copia">Copia lo script</button></li>
+<li><h2>Crea il progetto su Google</h2><p>Apri <a href="https://script.google.com/create" target="_blank" rel="noopener">script.google.com</a> con l’account Google che ha il calendario dei turni. Cancella le righe che trovi, incolla lo script e salva con Cmd + S.</p></li>
+<li><h2>Pubblicalo come app web</h2><p>In alto a destra premi il pulsante blu del deployment, poi “Nuovo deployment”. Accanto a “Seleziona tipo” premi l’ingranaggio e scegli <b>App web</b>.</p><p>In “Esegui come” lascia <b>te stesso</b>. In “Chi può accedere” scegli <b>Chiunque</b> (non “Chiunque abbia un account Google”). Poi conferma.</p><p>“Chiunque” serve perché l’iPhone possa parlare con lo script. Senza la tua chiave segreta lo script non risponde.</p></li>
+<li><h2>Dai il permesso</h2><p>Google ti chiede di autorizzare l’accesso al calendario. Compare anche l’avviso che l’app non è verificata: succede perché lo script è tuo e non è passato da una revisione di Google. Premi “Avanzate”, poi il link per continuare, poi “Consenti”.</p></li>
+<li><h2>Apri l’URL dell’app web</h2><p>Alla fine Google mostra un URL che termina con <b>/exec</b>. Aprilo subito: per 15 minuti mostra il pulsante “Apri I miei turni”.</p></li>
+<li><h2>Passa all’iPhone</h2><p>Sul Mac compare un codice QR. Inquadralo con la fotocamera dell’iPhone, apri il link in Safari, tocca Condividi e poi “Aggiungi alla schermata Home”.</p></li>
+</ol>
+<p>Per scollegare tutto, elimina il progetto da script.google.com.</p>
+<details><summary>Vedi lo script</summary><pre id="codice">/**
+ * Ponte tra l&#x27;app &quot;I miei turni&quot; e il tuo Google Calendar.
+ * Gira nel tuo account Google. Risponde solo a chi ha la chiave creata al primo collegamento.
+ * Per annullare la chiave e crearne una nuova: esegui la funzione nuovaChiave.
+ */
+const APP = &#x27;https://loripavesi00.github.io/turni/&#x27;;
+const MINUTI = 15;
+
+function nuovaChiave() { PropertiesService.getScriptProperties().deleteProperty(&#x27;chiave&#x27;); PropertiesService.getScriptProperties().deleteProperty(&#x27;creata&#x27;); }
+
+/* Prima visita: crea la chiave e mostra il link. Dopo 15 minuti il link non si vede più. */
+function doGet() {
+  const lock = LockService.getScriptLock(); lock.waitLock(10000);
+  const p = PropertiesService.getScriptProperties();
+  let k = p.getProperty(&#x27;chiave&#x27;);
+  if (!k) { k = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, &#x27;&#x27;); p.setProperties({ chiave: k, creata: String(Date.now()) }); }
+  const aperto = Date.now() - Number(p.getProperty(&#x27;creata&#x27;)) &lt; MINUTI * 60000;
+  lock.releaseLock();
+  const id = (ScriptApp.getService().getUrl().match(/\/s\/([\w-]+)\//) || [])[1] || &#x27;&#x27;;
+  const stile = &#x27;font:18px/1.5 -apple-system,system-ui,sans-serif;max-width:30em;margin:12vh auto;padding:0 24px;color:#262130&#x27;;
+  const corpo = aperto
+    ? &#x27;&lt;h1 style=&quot;font-weight:500&quot;&gt;Calendario collegato&lt;/h1&gt;&lt;p&gt;Ora apri l’app: la chiave è già nel link. Non condividerlo con nessuno.&lt;/p&gt;&lt;p&gt;&lt;a target=&quot;_top&quot; href=&quot;&#x27; + APP + &#x27;#k=&#x27; + id + &#x27;.&#x27; + k + &#x27;&quot; style=&quot;display:inline-block;background:#262130;color:#fff;padding:12px 24px;border-radius:99px;text-decoration:none&quot;&gt;Apri I miei turni&lt;/a&gt;&lt;/p&gt;&#x27;
+    : &#x27;&lt;h1 style=&quot;font-weight:500&quot;&gt;Già collegato&lt;/h1&gt;&lt;p&gt;Per creare un nuovo link, apri lo script, esegui la funzione &lt;b&gt;nuovaChiave&lt;/b&gt; e ricarica questa pagina.&lt;/p&gt;&#x27;;
+  return HtmlService.createHtmlOutput(&#x27;&lt;div style=&quot;&#x27; + stile + &#x27;&quot;&gt;&#x27; + corpo + &#x27;&lt;/div&gt;&#x27;).setTitle(&#x27;I miei turni&#x27;);
+}
+
+function doPost(e) {
+  let out;
+  try {
+    const q = JSON.parse(e.postData.contents), k = PropertiesService.getScriptProperties().getProperty(&#x27;chiave&#x27;);
+    if (!k || q.k !== k) out = { code: &#x27;needs_reauth&#x27; };
+    else if (!Object.prototype.hasOwnProperty.call(AZIONI, q.tool)) out = { code: &#x27;bad_request&#x27; };
+    else out = { ok: true, payload: AZIONI[q.tool](q.input || {}) };
+  } catch (err) { out = { code: &#x27;tool_error&#x27;, message: String(err &amp;&amp; err.message || err) }; }
+  return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
+}
+
+const giorno = d =&gt; Utilities.formatDate(d, Session.getScriptTimeZone(), &#x27;yyyy-MM-dd&#x27;);
+const data = s =&gt; { const x = String(s).slice(0, 10).split(&#x27;-&#x27;).map(Number); if (x.length !== 3 || x.some(isNaN)) throw new Error(&#x27;data non valida&#x27;); return new Date(x[0], x[1] - 1, x[2], 12); };
+const mezzanotte = s =&gt; { const d = data(s); d.setHours(0, 0, 0, 0); return d; };
+const evento = id =&gt; { const e = CalendarApp.getDefaultCalendar().getEventById(String(id) + &#x27;@google.com&#x27;) || CalendarApp.getDefaultCalendar().getEventById(String(id)); if (!e) throw new Error(&#x27;evento non trovato&#x27;); if (e.isRecurringEvent()) throw new Error(&#x27;evento ripetuto&#x27;); return e; };
+
+function voce(e) {
+  const rip = e.isRecurringEvent(), tutto = e.isAllDayEvent(), da = tutto ? e.getAllDayStartDate() : e.getStartTime();
+  const id = e.getId().replace(/@google\.com$/, &#x27;&#x27;) + (rip ? &#x27;_&#x27; + giorno(da) : &#x27;&#x27;);
+  return { id: id, summary: e.getTitle(), description: e.getDescription().indexOf(&#x27;[Turni-Presenze]&#x27;) &gt;= 0 ? &#x27;[Turni-Presenze]&#x27; : &#x27;&#x27;, locked: rip,
+    start: tutto ? { date: giorno(da) } : { dateTime: da.toISOString() }, end: tutto ? { date: giorno(e.getAllDayEndDate()) } : { dateTime: e.getEndTime().toISOString() } };
+}
+
+/* Manda all&#x27;app solo i turni: gli altri impegni restano qui. */
+const AZIONI = {
+  list_events: q =&gt; ({ events: CalendarApp.getDefaultCalendar().getEvents(mezzanotte(q.startTime), mezzanotte(q.endTime)).map(voce)
+    .filter(v =&gt; v.description || (q.names || []).indexOf(String(v.summary).trim().toLowerCase()) &gt;= 0) }),
+  create_event: q =&gt; { const e = CalendarApp.getDefaultCalendar().createAllDayEvent(String(q.summary).slice(0, 100), data(q.startTime), { description: &#x27;[Turni-Presenze]&#x27; }); e.removeAllReminders(); try { e.setTransparency(CalendarApp.EventTransparency.TRANSPARENT); } catch (x) { } return voce(e); },
+  update_event: q =&gt; { const e = evento(q.eventId); e.setTitle(String(q.summary).slice(0, 100)); return voce(e); },
+  delete_event: q =&gt; { evento(q.eventId).deleteEvent(); return {}; },
+  db_all: () =&gt; { const p = PropertiesService.getScriptProperties().getProperties(), o = {}; for (const k in p) if (k.indexOf(&#x27;db:&#x27;) === 0) o[k.slice(3)] = JSON.parse(p[k]); return o; },
+  db_set: q =&gt; { if (!/^(impostazioni|extra)\/[\w@.~-]+$/.test(q.path)) throw new Error(&#x27;percorso&#x27;); PropertiesService.getScriptProperties().setProperty(&#x27;db:&#x27; + q.path, JSON.stringify(q.data)); return {}; },
+  db_del: q =&gt; { PropertiesService.getScriptProperties().deleteProperty(&#x27;db:&#x27; + String(q.path)); return {}; }
+};
+</pre></details>
+</main><script src="collega.js"></script></body></html>

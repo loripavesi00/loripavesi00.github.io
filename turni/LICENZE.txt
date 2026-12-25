@@ -1,0 +1,2 @@
+Albert Sans: Copyright 2021 The Albert Sans Project Authors (https://github.com/usted/Albert-Sans), SIL Open Font License 1.1 (https://openfontlicense.org).
+qr.js: QR Code Generator for JavaScript, Copyright (c) 2009 Kazuhiko Arase, licenza MIT (http://www.opensource.org/licenses/mit-license.php).
