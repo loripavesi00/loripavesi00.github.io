@@ -1,7 +1,7 @@
 /* Avvio: apre l'app, che qui è cifrata. Il codice per aprirla sta solo nel tuo link e sul tuo telefono. */
 (() => {
   const L = { get: k => { try { return localStorage.getItem(k) } catch (e) { return null } }, set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v) } catch (e) { } } };
-  const p2 = n => String(n).padStart(2, '0'), ymd = d => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`, born = ymd(new Date()), box = document.getElementById('avvio');
+  const p2 = n => String(n).padStart(2, '0'), ymd = d => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`, born = ymd(new Date()), nato = performance.now(), DURATA = 3000, box = document.getElementById('avvio');
   const alone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches, ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const code = s => (String(s || '').match(/(?:k=|^\s*)([\w-]{43})\s*$/) || [])[1] || null;
   const inHash = code((location.hash.match(/k=[\w-]{43}/) || [])[0]); if (inHash) L.set('coach.codice', inHash);
@@ -40,12 +40,17 @@
       try { await Coach.check(k); if (k !== Coach.key()) await db.clear(); L.set('coach.chiave', k); location.reload() } catch (x) { b.disabled = false; b.textContent = 'Collega'; $('.err').textContent = x.code === 'key' ? 'Intervals non accetta questa chiave. Copiala di nuovo tutta intera.' : x.it || 'Non riesco a provarla adesso.' }
     };
   }
+  /* la schermata d'apertura resta 3 secondi: intanto, sotto, l'app si carica */
+  function copri() {
+    box.classList.add('sopra');
+    setTimeout(() => { box.classList.add('via'); setTimeout(() => { box.hidden = true; box.innerHTML = ''; box.className = '' }, 250) }, Math.max(0, DURATA - (performance.now() - nato)));
+  }
   async function start(tried) {
     if (ios && !alone && !L.get('coach.qui')) return askInstall();
     try { app = app || await unlock() } catch (e) { return page('<p>Non riesco a scaricare l’app. Controlla la rete e riprova.</p><button id="r">Riprova</button>'), $('#r').onclick = () => location.reload() }
     if (!app) return askCode(tried);
     if (!window.claude) await run(app.ponte); if (!Coach.key()) return askKey();
-    box.hidden = true; box.innerHTML = ''; const st = document.createElement('style'); st.textContent = app.css; document.head.append(st);
+    copri(); const st = document.createElement('style'); st.textContent = app.css; document.head.append(st);
     const h = document.createElement('div'); h.id = 'app'; h.innerHTML = app.html; document.body.append(...h.childNodes);
     if (/k=/.test(location.hash)) history.replaceState(null, '', location.pathname);
     for (const s of app.js) await run(s);
