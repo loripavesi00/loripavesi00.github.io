@@ -5,7 +5,10 @@ body{margin:0;min-height:100vh;color:#f3f2ee;font:17px/1.45 Inter,-apple-system,
 #avvio{box-sizing:border-box;max-width:520px;min-height:100vh;min-height:100dvh;margin:auto;padding:calc(env(safe-area-inset-top) + 40px) 26px calc(env(safe-area-inset-bottom) + 32px);display:flex;flex-direction:column;justify-content:center}
 #avvio img{border-radius:20px;display:block}
 #avvio h1{margin:18px 0 0;font-size:40px;line-height:1;font-weight:800;letter-spacing:-.05em}
-#avvio .sport{display:block;width:260px;max-width:100%;margin-top:26px;fill:#f3f2ee;stroke:none}#avvio .sport .v{fill:#74ee86}#avvio .sport .r{fill:none;stroke:#74ee86;stroke-width:7.5}
+#gara{visibility:hidden}#gara svg{display:block;overflow:visible;stroke:none}#gara h1{overflow:hidden;line-height:1.15;white-space:nowrap}#gara h1 span{display:inline-block}
+#gara .logo{width:88px;height:88px}#gara .c{fill:none;stroke:#74ee86;stroke-width:58;stroke-linecap:round}#gara .b{fill:#f3f2ee}
+#gara .sport{width:260px;max-width:100%;margin-top:20px;fill:#f3f2ee}#gara .v{fill:#74ee86}#gara .r,#gara .g,#gara .s{fill:none;stroke:#74ee86;stroke-width:7.5}
+#gara .g{stroke:#f3f2ee;stroke-dasharray:38 113;stroke-linecap:round;opacity:0}#gara .s{stroke-width:5;stroke-linecap:round;opacity:0}#gara .sport g,#gara .g,#gara .v{transform-box:fill-box;transform-origin:50% 50%}
 #avvio p{margin:14px 0 0;color:#b9bdc4}#avvio p b{color:#f3f2ee}
 #avvio ol{margin:20px 0 0;padding:0;list-style:none;counter-reset:n;border-top:1px solid rgba(255,255,255,.12)}
 #avvio li{counter-increment:n;display:grid;grid-template-columns:34px 1fr;padding:13px 0;border-bottom:1px solid rgba(255,255,255,.12)}
@@ -16,5 +19,5 @@ body{margin:0;min-height:100vh;color:#f3f2ee;font:17px/1.45 Inter,-apple-system,
 #avvio button.alt{background:none;border:1px solid #4a545e;color:#f3f2ee;font-weight:600}#avvio button:disabled{opacity:.5}
 #avvio .err{color:#ff9b8a}#avvio .err:empty{display:none}#avvio small{display:block;margin-top:18px;font-size:14px;line-height:1.45;color:#a6abb3}
 #avvio a{color:#74ee86}#avvio :focus-visible{outline:3px solid #74ee86;outline-offset:2px}
-#avvio.sopra{position:fixed;inset:0;z-index:99;max-width:none;padding-left:max(26px,calc(50% - 234px));padding-right:max(26px,calc(50% - 234px));background:radial-gradient(75% 380px at 100% 0,rgba(38,92,50,.62),rgba(13,15,20,0) 100%) no-repeat,#0d0f14;touch-action:none;transition:opacity .25s}#avvio.via{opacity:0;pointer-events:none}
+#avvio.sopra{position:fixed;inset:0;z-index:99;max-width:none;padding-left:max(26px,calc(50% - 234px));padding-right:max(26px,calc(50% - 234px));background:radial-gradient(75% 380px at 100% 0,rgba(38,92,50,.62),rgba(13,15,20,0) 100%) no-repeat,#0d0f14;touch-action:none;overflow:hidden}
 #avvio[hidden]{display:none}
