@@ -1,5 +1,5 @@
 /* Tiene una copia dell'app sul telefono: si apre anche senza rete e si aggiorna quando c'è. */
-const N = 'coach-447d3cabc7', F = ['./', 'avvio.css', 'avvio.js', 'app.bin', 'inter.woff2', 'icona-180.png', 'icona-192.png', 'manifest.webmanifest', 'mac.webmanifest'];
+const N = 'coach-f11d88bf55', F = ['./', 'avvio.css', 'avvio.js', 'app.bin', 'inter.woff2', 'icona-180.png', 'icona-192.png', 'manifest.webmanifest', 'mac.webmanifest'];
 addEventListener('install', e => { e.waitUntil(caches.open(N).then(c => c.addAll(F.map(f => new Request(f, { cache: 'reload' })))).then(() => skipWaiting())) });
 addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== N).map(x => caches.delete(x)))).then(() => clients.claim())) });
 addEventListener('fetch', e => {
