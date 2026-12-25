@@ -4,3 +4,24 @@ document.getElementById('copia').onclick = async e => {
   catch { const r = document.createRange(); r.selectNodeContents(document.getElementById('codice')); getSelection().removeAllRanges(); getSelection().addRange(r); b.textContent = 'Selezionato: ora premi Cmd + C' }
   setTimeout(() => b.textContent = 'Copia lo script', 4000);
 };
+
+/* controlla l'indirizzo dello script e, se risponde, prepara il QR per l'iPhone */
+(() => {
+  const $ = i => document.getElementById(i), di = t => { $('esito').textContent = t };
+  const giorno = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10) + 'T00:00:00' };
+  $('prova').onclick = async () => {
+    const s = $('url').value.trim(), id = s.match(/\/s\/([\w-]{40,})\/exec/)?.[1]; $('qr').innerHTML = '';
+    if (!id) return di(/\/dev\b/.test(s) ? 'Questo è l’indirizzo di prova (/dev). Serve quello che termina con /exec.' : /\/edit|\/home/.test(s) ? 'Questo è l’indirizzo del progetto. Serve l’URL dell’app web, che termina con /exec.' : 'Questo indirizzo non è completo. Deve terminare con /exec.');
+    di('Controllo…'); $('prova').disabled = true; let r;
+    try { r = await (await fetch(`https://script.google.com/macros/s/${id}/exec`, { method: 'POST', signal: AbortSignal.timeout(45000), body: JSON.stringify({ tool: 'list_events', input: { startTime: giorno(-31), endTime: giorno(31), names: ['mattino', 'mattina', 'pomeriggio', 'notte', 'straord. mattino', 'riposo', 'ferie', 'permesso', 'malattia'] } }) })).json() }
+    catch { return di(navigator.onLine ? 'Lo script non risponde. Controlla che in “Chi può accedere” ci sia “Chiunque” e di aver dato il permesso sul calendario (passo 3).' : 'Sei senza rete. Riprova quando torna.') }
+    finally { $('prova').disabled = false }
+    if (r?.code === 'needs_reauth') return di('Lo script risponde, ma è la versione vecchia. Rifai i passi da 1 a 3 scegliendo “Nuova versione”, poi ricontrolla.');
+    if (!r?.ok) return di('Lo script ha dato un errore: ' + String(r?.message || r?.code || 'sconosciuto').slice(0, 160));
+    const n = r.payload.events.length;
+    if (!n) return di('Lo script funziona, ma in questo calendario non ci sono turni. Forse è in un altro account Google.');
+    try { localStorage.setItem('turni.conf', JSON.stringify({ id })); ['eventi', 'db'].forEach(k => localStorage.removeItem('turni.' + k)) } catch { }
+    di(n === 1 ? 'Funziona: ho trovato 1 turno.' : `Funziona: ho trovato ${n} turni.`); $('dopo').textContent = 'Inquadra questo codice con la fotocamera dell’iPhone.';
+    const q = qrcode(0, 'L'); q.addData(new URL('./', location.href).href + '#k=' + id); q.make(); $('qr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 8, scalable: true });
+  };
+})();

@@ -1,51 +1,32 @@
 <!DOCTYPE html>
 <html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer"><meta name="robots" content="noindex, nofollow"><title>Collega il calendario</title><link rel="icon" href="icona-192.png"><link rel="stylesheet" href="app.css">
-<style>main.guida{margin:0 auto;max-width:720px;padding:40px 20px 80px}.guida h1{margin:14px 0}.guida ol{padding:0;margin:28px 0;list-style:none;counter-reset:p}.guida li{counter-increment:p;position:relative;padding:18px 0 18px 58px;border-top:1px solid var(--line)}.guida li::before{content:counter(p);position:absolute;left:0;top:16px;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:var(--quiet);font-weight:600}.guida h2{margin-bottom:4px}.guida p+p,.guida p+button{margin-top:10px}.guida a{color:inherit}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;background:var(--quiet);border-radius:16px;padding:16px}summary{cursor:pointer;padding:10px 0}.guida img{border-radius:22%}</style></head><body>
+<style>main.guida{margin:0 auto;max-width:720px;padding:40px 20px 80px}.guida h1{margin:14px 0}.guida ol{padding:0;margin:28px 0;list-style:none;counter-reset:p}.guida li{counter-increment:p;position:relative;padding:18px 0 18px 58px;border-top:1px solid var(--line)}.guida li::before{content:counter(p);position:absolute;left:0;top:16px;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:var(--quiet);font-weight:600}.guida h2{margin-bottom:4px}.guida p+p,.guida p+button{margin-top:10px}.guida a{color:inherit}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;background:var(--quiet);border-radius:16px;padding:16px}summary{cursor:pointer;padding:10px 0}.guida img{border-radius:22%}.guida input{display:block;width:100%;margin-top:12px}#esito{margin-top:12px;font-weight:600}#qr{width:220px;background:#fff;border-radius:16px;overflow:hidden;margin:14px 0}#qr:empty{display:none}#qr svg{display:block;width:100%;height:auto}</style></head><body>
 <main class="guida"><img src="icona-180.png" width="72" height="72" alt=""><h1>Collega il calendario</h1>
 <p>Si fa una volta sola, dal Mac, in circa cinque minuti. Crei un piccolo script nel tuo account Google: legge e modifica i turni nel tuo calendario e li passa solo alla tua app.</p>
 <ol>
-<li><h2>Copia lo script</h2><p>Ti serve al passo 2.</p><button class="main" id="copia">Copia lo script</button></li>
-<li><h2>Crea il progetto su Google</h2><p>Apri <a href="https://script.google.com/create" target="_blank" rel="noopener">script.google.com</a> con l’account Google che ha il calendario dei turni. Cancella le righe che trovi, incolla lo script e salva con Cmd + S.</p></li>
-<li><h2>Pubblicalo come app web</h2><p>In alto a destra premi il pulsante blu del deployment, poi “Nuovo deployment”. Accanto a “Seleziona tipo” premi l’ingranaggio e scegli <b>App web</b>.</p><p>In “Esegui come” lascia <b>te stesso</b>. In “Chi può accedere” scegli <b>Chiunque</b> (non “Chiunque abbia un account Google”). Poi conferma.</p><p>“Chiunque” serve perché l’iPhone possa parlare con lo script. Senza la tua chiave segreta lo script non risponde.</p></li>
-<li><h2>Dai il permesso</h2><p>Google ti chiede di autorizzare l’accesso al calendario. Compare anche l’avviso che l’app non è verificata: succede perché lo script è tuo e non è passato da una revisione di Google. Premi “Avanzate”, poi il link per continuare, poi “Consenti”.</p></li>
-<li><h2>Apri l’URL dell’app web</h2><p>Alla fine Google mostra un URL che termina con <b>/exec</b>. Aprilo subito: per 15 minuti mostra il pulsante “Apri I miei turni”.</p></li>
-<li><h2>Passa all’iPhone</h2><p>Sul Mac compare un codice QR. Inquadralo con la fotocamera dell’iPhone, apri il link in Safari, tocca Condividi e poi “Aggiungi alla schermata Home”.</p><p>Se aprendo l’icona l’app chiede il link, torna in Safari, tocca <b>Copia il link</b>, poi apri l’icona e tocca <b>Incolla il link</b>.</p></li>
+<li><h2>Copia lo script</h2><button class="main" id="copia">Copia lo script</button></li>
+<li><h2>Incollalo su Google</h2><p>Apri <a href="https://script.google.com/home" target="_blank" rel="noopener">script.google.com</a> con l’account Google che ha il calendario dei turni. Se hai già un progetto per i turni apri quello, altrimenti premi “Nuovo progetto”.</p><p>Clicca dentro il codice, premi Cmd + A, poi Cmd + V per sostituire tutto, poi Cmd + S per salvare.</p></li>
+<li><h2>Pubblicalo</h2><p>In alto a destra premi il pulsante blu del deployment.</p><p><b>Se il progetto era già pubblicato:</b> scegli “Gestisci deployment”, premi la matita, in “Versione” scegli <b>Nuova versione</b> e conferma.</p><p><b>Se è la prima volta:</b> scegli “Nuovo deployment”, premi l’ingranaggio e scegli <b>App web</b>. In “Esegui come” lascia te stesso, in “Chi può accedere” scegli <b>Chiunque</b>, poi conferma.</p><p>Se Google chiede l’autorizzazione, concedila. L’avviso “app non verificata” compare perché lo script è tuo: premi “Avanzate”, poi il link per continuare, poi “Consenti”.</p></li>
+<li><h2>Incolla qui l’URL dell’app web</h2><p>Alla fine Google mostra l’URL dell’app web, che termina con <b>/exec</b>. Copialo e incollalo qui: controllo subito se funziona.</p><input id="url" aria-label="URL dell’app web" autocomplete="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec"><p><button class="main" id="prova">Controlla</button></p><p id="esito" role="status"></p></li>
+<li><h2>Passa all’iPhone</h2><p id="dopo">Quando il controllo riesce, qui compare un codice QR.</p><div id="qr"></div><p>Se hai già l’icona Turni sull’iPhone, eliminala. Inquadra il codice con la fotocamera, apri il link in Safari e controlla di vedere i turni. Poi tocca Condividi e “Aggiungi alla schermata Home”.</p><p>Se aprendo l’icona l’app chiede il link, torna in Safari, tocca <b>Copia il link</b>, poi apri l’icona e tocca <b>Incolla il link</b>.</p><p>Il codice e l’URL danno accesso ai tuoi turni: non condividerli.</p></li>
 </ol>
 <p>Per scollegare tutto, elimina il progetto da script.google.com.</p>
 <details><summary>Vedi lo script</summary><pre id="codice">/**
  * Ponte tra l&#x27;app &quot;I miei turni&quot; e il tuo Google Calendar.
- * Gira nel tuo account Google. Risponde solo a chi ha la chiave creata al primo collegamento.
- * Per annullare la chiave e crearne una nuova: esegui la funzione nuovaChiave.
+ * Gira nel tuo account Google. L&#x27;indirizzo dell&#x27;app web (quello che finisce con /exec) è la chiave: chi ce l&#x27;ha può vedere e
+ * cambiare i turni, quindi non condividerlo. Per annullarlo, archivia il deployment e creane uno nuovo.
  */
-const APP = &#x27;https://loripavesi00.github.io/turni/&#x27;;
-const MINUTI = 15;
-
-function nuovaChiave() { PropertiesService.getScriptProperties().deleteProperty(&#x27;chiave&#x27;); PropertiesService.getScriptProperties().deleteProperty(&#x27;creata&#x27;); }
-
-/* Prima visita: crea la chiave e mostra il link. Dopo 15 minuti il link non si vede più. */
 function doGet() {
-  const lock = LockService.getScriptLock(); lock.waitLock(10000);
-  const p = PropertiesService.getScriptProperties();
-  let k = p.getProperty(&#x27;chiave&#x27;);
-  if (!k) { k = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, &#x27;&#x27;); p.setProperties({ chiave: k, creata: String(Date.now()) }); }
-  const aperto = Date.now() - Number(p.getProperty(&#x27;creata&#x27;)) &lt; MINUTI * 60000;
-  lock.releaseLock();
-  const id = (ScriptApp.getService().getUrl().match(/\/s\/([\w-]+)\//) || [])[1] || &#x27;&#x27;;
-  const stile = &#x27;font:18px/1.5 -apple-system,system-ui,sans-serif;max-width:30em;margin:12vh auto;padding:0 24px;color:#262130&#x27;;
-  const corpo = aperto
-    ? &#x27;&lt;h1 style=&quot;font-weight:500&quot;&gt;Calendario collegato&lt;/h1&gt;&lt;p&gt;Ora apri l’app: la chiave è già nel link. Non condividerlo con nessuno.&lt;/p&gt;&lt;p&gt;&lt;a target=&quot;_top&quot; href=&quot;&#x27; + APP + &#x27;#k=&#x27; + id + &#x27;.&#x27; + k + &#x27;&quot; style=&quot;display:inline-block;background:#262130;color:#fff;padding:12px 24px;border-radius:99px;text-decoration:none&quot;&gt;Apri I miei turni&lt;/a&gt;&lt;/p&gt;&#x27;
-    : &#x27;&lt;h1 style=&quot;font-weight:500&quot;&gt;Già collegato&lt;/h1&gt;&lt;p&gt;Per creare un nuovo link, apri lo script, esegui la funzione &lt;b&gt;nuovaChiave&lt;/b&gt; e ricarica questa pagina.&lt;/p&gt;&#x27;;
-  return HtmlService.createHtmlOutput(&#x27;&lt;div style=&quot;&#x27; + stile + &#x27;&quot;&gt;&#x27; + corpo + &#x27;&lt;/div&gt;&#x27;).setTitle(&#x27;I miei turni&#x27;);
+  return HtmlService.createHtmlOutput(&#x27;&lt;div style=&quot;font:18px/1.5 -apple-system,system-ui,sans-serif;max-width:30em;margin:12vh auto;padding:0 24px;color:#262130&quot;&gt;&lt;h1 style=&quot;font-weight:500&quot;&gt;Lo script funziona&lt;/h1&gt;&lt;p&gt;Copia l’indirizzo di questa pagina, torna nella guida e incollalo nel passo 4.&lt;/p&gt;&lt;/div&gt;&#x27;).setTitle(&#x27;I miei turni&#x27;);
 }
 
 function doPost(e) {
   let out;
   try {
-    const q = JSON.parse(e.postData.contents), k = PropertiesService.getScriptProperties().getProperty(&#x27;chiave&#x27;);
-    if (!k || q.k !== k) out = { code: &#x27;needs_reauth&#x27; };
-    else if (!Object.prototype.hasOwnProperty.call(AZIONI, q.tool)) out = { code: &#x27;bad_request&#x27; };
+    const q = JSON.parse(e.postData.contents);
+    if (!Object.prototype.hasOwnProperty.call(AZIONI, q.tool)) out = { code: &#x27;bad_request&#x27; };
     else out = { ok: true, payload: AZIONI[q.tool](q.input || {}) };
   } catch (err) { out = { code: &#x27;tool_error&#x27;, message: String(err &amp;&amp; err.message || err) }; }
   return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
@@ -75,4 +56,4 @@ const AZIONI = {
   db_del: q =&gt; { PropertiesService.getScriptProperties().deleteProperty(&#x27;db:&#x27; + String(q.path)); return {}; }
 };
 </pre></details>
-</main><script src="collega.js"></script></body></html>
+</main><script src="qr.js"></script><script src="collega.js"></script></body></html>
