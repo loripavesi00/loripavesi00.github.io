@@ -49,23 +49,22 @@
       try { await Coach.check(k); if (k !== Coach.key()) await db.clear(); L.set('coach.chiave', k); location.reload() } catch (x) { b.disabled = false; b.textContent = 'Collega'; $('.err').textContent = x.code === 'key' ? 'Intervals non accetta questa chiave. Copiala di nuovo tutta intera.' : x.it || 'Non riesco a provarla adesso.' }
     };
   }
-  /* Apertura "La gara": nuotatore, corridore e ciclista arrivano, si muovono sul posto e dopo 3 secondi scattano via.
+  /* Apertura "La gara": nuotatore, ciclista e corridore arrivano, si muovono sul posto e dopo 3 secondi scattano via.
      Intanto, sotto, l'app si carica; se non è ancora pronta gli atleti continuano ad aspettarla. */
   let pronta = false;
   function gara() {
     const w = document.getElementById('gara'), q = s => [...w.querySelectorAll(s)], DURATA = 3, USCITA = .5;
-    const [logo, sport] = q('svg'), [fondo] = q('.f'), [anello] = q('.c'), barre = q('.b'), [nome] = q('h1 span'), atleti = q('.sport>g'), [onda] = q('path.v'), giri = q('.g'), scie = q('.s'), ALTE = [56, 92, 128];
-    const calmo = matchMedia('(prefers-reduced-motion:reduce)').matches, tra = (t, a, b) => Math.min(1, Math.max(0, (t - a) / (b - a))), frena = x => 1 - (1 - x) ** 3, morbido = x => x < .5 ? 4 * x ** 3 : 1 - (2 - 2 * x) ** 3 / 2, molla = x => 1 + 2.2 * (x - 1) ** 3 + 1.2 * (x - 1) ** 2;
+    const [logo, sport] = q('svg'), fasce = q('.f'), [nome] = q('h1 span'), atleti = q('.sport>g'), [onda] = q('path.v'), giri = q('.g'), scie = q('.s');
+    const calmo = matchMedia('(prefers-reduced-motion:reduce)').matches, tra = (t, a, b) => Math.min(1, Math.max(0, (t - a) / (b - a))), frena = x => 1 - (1 - x) ** 3;
     const muovi = (e, v) => { e.style.transform = v }, vedi = (e, v) => { e.style.opacity = v };
     function entra(t, x) {
-      const largo = box.clientWidth * 620 / sport.clientWidth, respiro = tra(t, 1.5, 2), c = morbido(tra(t, .2, .8));
-      vedi(fondo, tra(t, .2, .6)); anello.style.strokeDasharray = `${c * 100} 200`; vedi(anello, c > 0 ? 1 : 0);
-      barre.forEach((b, i) => { const h = Math.max(0, ALTE[i] * molla(tra(t, .5 + i * .08, .85 + i * .08)) * (1 - respiro * .32 * (.5 - .5 * Math.cos((t - 1.5) * 5 - i * 1.1)))); b.setAttribute('height', h); b.setAttribute('y', 318 - h) });
+      const largo = box.clientWidth * 620 / sport.clientWidth;
+      fasce.forEach((f, i) => muovi(f, `translateX(${-(1 - frena(tra(t, .15 + i * .13, .65 + i * .13))) * 540}px)`));
       muovi(nome, `translateY(${(1 - frena(tra(t, .3, .7))) * 110}%)`);
       atleti.forEach((e, i) => {
         const a = .02 + (2 - i) * .13, k = tra(t, a, a + .75), u = x < 0 ? 0 : tra(x, (2 - i) * .06, .42 + (2 - i) * .04);
         const dx = -(1 - frena(k)) * (largo * .75 + i * 60) + u ** 3 * largo * 1.15 + u * 40, v = Math.max(k > 0 ? (1 - k) ** 2 : 0, u);
-        muovi(e, i === 0 ? `translate(${dx}px,${Math.sin(t * 5) * 5}px) rotate(${Math.sin(t * 5 + .8) * 4}deg)` : i === 1 ? `translate(${dx}px,${-Math.abs(Math.sin(t * 8.25)) * 13}px) rotate(${Math.sin(t * 16.5) * 2.5 + v * 5}deg)` : `translate(${dx}px,${Math.sin(t * 9.9) * 1.5}px) rotate(${-v * 3}deg)`);
+        muovi(e, i === 0 ? `translate(${dx}px,${Math.sin(t * 5) * 5}px) rotate(${Math.sin(t * 5 + .8) * 4}deg)` : i === 1 ? `translate(${dx}px,${Math.sin(t * 9.9) * 1.5}px) rotate(${-v * 3}deg)` : `translate(${dx}px,${-Math.abs(Math.sin(t * 8.25)) * 13}px) rotate(${Math.sin(t * 16.5) * 2.5 + v * 5}deg)`);
         muovi(scie[i], `translateX(${dx}px)`); vedi(scie[i], Math.min(1, v * 1.3) * .75);
       });
       muovi(onda, `translateX(${Math.sin(t * 5) * 7}px) scaleY(${1 + Math.sin(t * 5 + 1) * .28})`);
@@ -73,7 +72,7 @@
     }
     function esce(x) {
       const k = 1 - tra(x, .1, .42), o = 1 - frena(tra(x, 0, .26)); vedi(logo, o); vedi(nome, o); if (calmo) vedi(sport, o);
-      box.style.pointerEvents = 'none'; box.style.background = `radial-gradient(75% 380px at 100% 0,rgba(38,92,50,${.62 * k}),rgba(13,15,20,0) 100%) no-repeat,rgba(13,15,20,${k})`;
+      box.style.pointerEvents = 'none'; box.style.setProperty('--k', k);
     }
     let fine = 0;
     function passo() {
@@ -83,6 +82,8 @@
       if (x >= USCITA) { box.hidden = true; box.innerHTML = ''; box.className = ''; box.removeAttribute('style'); return }
       if (!calmo) entra(t * .8, x); if (fine) esce(x); requestAnimationFrame(passo);
     }
+    /* stessi colori dell'app: la scelta fatta in Colori è già sul dispositivo */
+    const c = L.get('colori'); if (c && c !== 'scuro') box.classList.add('chiaro');
     w.style.visibility = 'visible'; passo();
   }
   async function start(tried) {
