@@ -197,7 +197,7 @@ const PLUR = { Mattino: ['mattina', 'mattine'], Pomeriggio: ['pomeriggio', 'pome
 const quanti = (n, b) => `${n} ${(PLUR[b] || [b.toLowerCase(), b.toLowerCase()])[n === 1 ? 0 : 1]}`;
 const AG = (() => {
   /* qui: il giorno scelto, cambia solo con un tocco. vedo: un giorno del mese o della settimana in vista */
-  let qui = oggi(), vedo = qui, di = qui, sm = false, filtro = '', penna = null, G = [], lista = [], righe = [], celle = {}, chiave = '', leggo = 0, fermo = 0, raf = 0;
+  let qui = oggi(), vedo = qui, di = qui, sm = !!L.get('agenda')?.sm, giu = +L.get('agenda')?.giu || 0, filtro = '', penna = null, G = [], lista = [], righe = [], celle = {}, chiave = '', leggo = 0, fermo = 0, raf = 0;
   const cal = () => $('cal'), li = () => $('li'), largo = matchMedia('(min-width:820px)'), quieto = matchMedia('(prefers-reduced-motion:reduce)');
   const bozza = k => penna?.fatti.findLast(x => x.k === k)?.n ?? turno(k);
   const va = k => { if (!filtro) return true; const p = leggi(turno(k)); return filtro === 'ST' ? p.st : p.base === filtro };
@@ -211,7 +211,7 @@ const AG = (() => {
   const riga = k => { const n = turno(k), x = nota(k); return `<button class="gio ${classe(n)}" data-k="${k}" tabindex="-1" aria-label="${esc(cap(fmt(k, { weekday: 'long', day: 'numeric', month: 'long' })))}: ${esc(voce(n))}${x ? ', con nota' : ''}"><span class="r"><span class="d">${fmt(k, { weekday: 'short' })}<b>${+k.slice(8)}</b></span><b class="t">${n ? testo(n) : 'Nessun turno'}</b>${x ? '<i></i>' : ''}</span></button>` };
   function monta() {
     $('app').innerHTML = `<div class="ca"><header><h1 id="tit"></h1><button id="agO" data-ag="oggi">Oggi</button><button class="tondo" data-ag="prima" aria-label="Indietro">${ic(I.sx)}</button><button class="tondo" data-ag="dopo" aria-label="Avanti">${ic(I.dx)}</button><button class="tondo" id="agP" data-ag="penna"></button></header>
-    <div class="nomi" aria-hidden="true">${giorni('2026-01-05', '2026-01-11').map(k => `<span>${fmt(k, { weekday: 'short' })}</span>`).join('')}</div><div id="cal"></div><button id="man">${ic('M5 15l7-7 7 7')}<span></span></button></div>
+    <div class="nomi" aria-hidden="true">${giorni('2026-01-05', '2026-01-11').map(k => `<span>${fmt(k, { weekday: 'short' })}</span>`).join('')}</div><div id="cal"></div><div id="man"><button data-ag="abbassa" aria-label="Riduci l’elenco">${ic('M5 9l7 7 7-7')}</button><span></span><button data-ag="alza" aria-label="Ingrandisci l’elenco">${ic('M5 15l7-7 7 7')}</button></div></div>
     <div class="sotto"><div id="agA"></div><div id="conti" role="group" aria-label="Conteggi del mese, tocca per vedere solo quei giorni"></div><div id="li" tabindex="0" aria-label="Giorni"></div><section id="penna" hidden></section></div>`;
     chiave = ''; filtro = ''; vedo = qui; ascolta();
   }
@@ -221,9 +221,14 @@ const AG = (() => {
     allinea(); segna();
   }
   const pagine = () => [...cal().children], quale = () => pagine().findIndex(e => e.dataset.p === pagina(vedo));
+  /* giu: quanto è abbassato l'elenco, da 0 (mese normale) a 1 (restano solo i conteggi); lo spazio va alle caselle del mese */
+  const file7 = e => Math.ceil(e.childElementCount / 7);
+  function spazio() { const m = $('app'), alto = m.clientHeight - parseFloat(getComputedStyle(m).paddingTop) - (m.querySelector('.ca').offsetHeight - cal().offsetHeight), so = m.querySelector('.sotto'); return alto - parseFloat(getComputedStyle(so).paddingBottom) - $('agA').offsetHeight - $('conti').offsetHeight }
   function allinea() {
-    const p = quale(), c = cal(); if (p < 0) return; c.scrollTo({ left: pagine()[p].offsetLeft - pagine()[0].offsetLeft, behavior: 'instant' });
-    c.style.height = Math.ceil(pagine()[p].childElementCount / 7) * (largo.matches ? 64 : 44) + 8 + 'px';
+    const p = quale(), c = cal(), P = pagine(); if (p < 0) return; const max = giu && !penna && !sett() && !largo.matches ? spazio() : 0;
+    const alta = n => largo.matches ? 64 : max ? 44 + giu * Math.max(0, (max - 8) / n - 44) : 44;
+    for (const e of P) { const a = alta(file7(e)); e.style.gridAutoRows = a + 'px'; e.classList.toggle('alto', a > 58) }
+    c.style.height = file7(P[p]) * alta(file7(P[p])) + 8 + 'px'; c.scrollTo({ left: P[p].offsetLeft - P[0].offsetLeft, behavior: 'instant' });
   }
   const TESTA = 38, rigaDi = k => li().querySelector(`[data-k="${k}"]`), posto = k => lista.find(x => x >= k) || lista.at(-1);
   /* il primo giorno visibile nell'elenco: resta fermo quando l'elenco si ridisegna */
@@ -237,7 +242,7 @@ const AG = (() => {
   function guarda(k) { const p = pagina(vedo); vedo = S.giorno = k; if (pagina(k) !== p) allinea(); testata(); clearTimeout(leggo); leggo = setTimeout(() => S.vista === 'oggi' && leggiQui(), 900) }
   function scegli(k) { qui = k; segna(); guarda(k) }
   /* "Oggi" compare quando oggi non è il giorno scelto o non si vede */
-  function bottone() { const e = !penna && li() && rigaDi(oggi()), y = li()?.scrollTop; $('agO').style.visibility = qui === oggi() && pagina(vedo) === pagina(oggi()) && (penna || !e || e.offsetTop + 40 > y + TESTA && e.offsetTop + 30 < y + li().clientHeight) ? 'hidden' : '' }
+  function bottone() { const e = !penna && li() && rigaDi(oggi()), y = li()?.scrollTop, corto = li()?.clientHeight < 60; $('agO').style.visibility = qui === oggi() && pagina(vedo) === pagina(oggi()) && (penna || !e || corto || e.offsetTop + 40 > y + TESTA && e.offsetTop + 30 < y + li().clientHeight) ? 'hidden' : '' }
   function segna() {
     for (const e of $('app').querySelectorAll('.qui')) { e.classList.remove('qui'); e.removeAttribute('aria-current') }
     for (const e of $('app').querySelectorAll(`[data-k="${qui}"]`)) { e.classList.add('qui'); e.setAttribute('aria-current', 'date') }
@@ -248,7 +253,7 @@ const AG = (() => {
     const c = conti(giorni(mese1(vedo), meseFine(vedo))), x = $('conti').scrollLeft, n = Object.keys(c.b).sort((a, b) => (BASI.indexOf(a) + 99) % 99 - (BASI.indexOf(b) + 99) % 99); if (filtro && filtro !== 'ST' && !c.b[filtro]) n.push(filtro);
     const f = (v, q, t, k) => `<button class="${k}" data-f="${esc(v)}" aria-pressed="${filtro === v}"><b>${q}</b>${esc(t)}</button>`;
     $('conti').innerHTML = n.map(b => f(b, c.b[b] || 0, quanti(c.b[b] || 0, b).replace(/^\d+ /, ''), classe(b))).join('') + (c.st || filtro === 'ST' ? f('ST', c.st, c.st === 1 ? 'straordinario' : 'straordinari', 'V') : ''); $('conti').scrollLeft = x;
-    const h = penna ? '' : avvisi(); if ($('agA').innerHTML !== h && $('agA').dataset.h !== h) { $('agA').innerHTML = h; $('agA').dataset.h = h }
+    const h = penna ? '' : avvisi(); if ($('agA').innerHTML !== h && $('agA').dataset.h !== h) { $('agA').innerHTML = h; $('agA').dataset.h = h; if (giu) allinea() }
     bottone();
   }
   function tutto() { chiave = ''; aggiorna() }
@@ -262,8 +267,10 @@ const AG = (() => {
     if (!penna) { if (l.join() !== lista.join()) elenco(); else l.forEach((k, j) => { const h = riga(k); if (h !== righe[j]) { righe[j] = h; rigaDi(k).outerHTML = h; tocca = true } }) }
     if (tocca) segna(); testata();
   }
-  const maniglia = () => { $('app').classList.toggle('sm', sm); $('man').lastElementChild.textContent = sm ? 'Mostra il mese' : 'Solo la settimana' };
-  const vista = v => { if (v !== sm) { sm = v; chiave = ''; aggiorna() } };
+  const maniglia = () => { const [a, , b] = $('man').children; a.disabled = !sm && giu >= 1; b.disabled = sm };
+  /* tre posizioni con le frecce, qualsiasi altezza trascinando */
+  function posa(settimana, g) { const era = sm; sm = settimana; giu = settimana ? 0 : g; if (era !== sm) { chiave = ''; aggiorna() } else allinea(); maniglia(); bottone() }
+  const ricorda = () => L.set('agenda', { sm, giu });
   function aPagina(n) {
     const e = pagine()[n]; if (!e) return; const g = [...e.querySelectorAll('[data-k]')].map(x => x.dataset.k); if (!g.length) return;
     if (filtro && !g.some(va)) { filtro = ''; chiave = ''; aggiorna() }
@@ -281,6 +288,7 @@ const AG = (() => {
   }
   function modo(p) { penna = p; filtro = ''; if (p) sm = false; pannello(); tutto(); if (!p) scorri(vedo, true) }
   const FAI = {
+    abbassa: () => { posa(false, sm ? 0 : 1); ricorda() }, alza: () => { posa(!giu, 0); ricorda() },
     oggi: () => mostra(oggi()), prima: () => aPagina(quale() - 1), dopo: () => aPagina(quale() + 1),
     penna: () => { if (!penna) return modo({ b: 'Mattino', m: 'n', fatti: [] }); const era = penna; modo(null); if (era.fatti.length) avvisa('Modifiche scartate', () => S.vista === 'oggi' && modo(era)) },
     indietro: () => { const x = penna.fatti.pop(); if (x) mostra(x.k); aggiorna(); pannello() },
@@ -292,16 +300,22 @@ const AG = (() => {
     }
   };
   function ascolta() {
-    let y0 = null, mosso = false; const c = cal(), l = li(), m = $('man');
+    let tira = null; const c = cal(), l = li(), m = $('man');
     l.addEventListener('scroll', () => { raf ||= requestAnimationFrame(() => { raf = 0; if (l.isConnected && !penna) bottone() }) }, { passive: true });
     c.addEventListener('scroll', () => { clearTimeout(fermo); fermo = setTimeout(() => { if (!c.isConnected) return; const n = Math.round(c.scrollLeft / c.clientWidth); if (n !== quale()) aPagina(n) }, 110) }, { passive: true });
+    c.addEventListener('transitionend', e => { if (e.target === c && c.isConnected) bottone() });
     c.onclick = e => { const k = e.target.closest('.c')?.dataset.k; if (!k) return; if (!penna) return k === qui && va(k) ? apri(k) : mostra(k); if (evento(k)?.b) return avvisa('Questo evento dura più giorni o si ripete: modificalo in Google Calendar.'); const n = componi(penna.b, penna.m); if (norma(bozza(k)) !== norma(n)) penna.fatti.push({ k, n }); scegli(k); aggiorna(); pannello() };
     l.onclick = e => { const k = e.target.closest('.gio')?.dataset.k; if (k) k === qui ? apri(k) : scegli(k) };
     l.onkeydown = e => { const d = { ArrowDown: 1, ArrowUp: -1 }[e.key]; if (d) { e.preventDefault(); const k = d > 0 ? lista.find(x => x > qui) : lista.findLast(x => x < qui); if (k) { scegli(k); scorri(k) } } else if (e.key === 'Enter' && e.target === l) apri(qui) };
     $('conti').onclick = e => { const b = e.target.closest('button'); if (!b) return; filtro = filtro === b.dataset.f ? '' : b.dataset.f; const f = giorni(mese1(vedo), meseFine(vedo)).filter(va); tutto(); if (f.length) scorri(f.find(k => k >= (vedo.slice(0, 7) === oggi().slice(0, 7) ? oggi() : vedo)) || f[0], true) };
     $('penna').addEventListener('click', e => { const b = e.target.closest('[data-pb],[data-pm]'); if (!b) return; if (b.dataset.pb) { penna.b = b.dataset.pb; if (!ORARI.test(penna.b)) penna.m = 'n' } else penna.m = b.dataset.pm; pannello() });
-    m.onpointerdown = e => { y0 = e.clientY; mosso = false; m.setPointerCapture(e.pointerId) }; m.onpointermove = e => { if (y0 !== null && Math.abs(e.clientY - y0) > 18) { mosso = true; const su = e.clientY < y0; y0 = null; vista(su) } }; m.onpointerup = m.onpointercancel = () => y0 = null; m.onclick = () => { if (mosso) mosso = false; else vista(!sm) };
-    let w = 0; new ResizeObserver(() => { if (c.isConnected && c.clientWidth !== w) { w = c.clientWidth; allinea() } }).observe(c);
+    m.onpointerdown = e => { tira = { y: e.clientY, h: c.offsetHeight } };
+    m.onpointermove = e => {
+      if (!tira || penna) return; const d = e.clientY - tira.y; if (!tira.si) { if (Math.abs(d) < 6) return; tira.si = true; m.setPointerCapture(e.pointerId); $('app').classList.add('tira') }
+      const h = tira.h + d, mese = file7(pagine()[quale()]) * 44 + 8, norma = sm ? 52 + 5 * 44 : mese; if (h < (52 + norma) / 2) posa(true, 0); else posa(false, sm ? 0 : Math.max(0, Math.min(1, (h - mese) / Math.max(1, spazio() - mese))));
+    };
+    m.onpointerup = m.onpointercancel = () => { if (tira?.si) { $('app').classList.remove('tira'); posa(sm, giu < .12 ? 0 : giu > .88 ? 1 : giu); ricorda() } tira = null };
+    let w = ''; new ResizeObserver(() => { const q = c.clientWidth + '.' + $('app').clientHeight; if (c.isConnected && q !== w) { w = q; allinea(); bottone() } }).observe($('app'));
   }
   document.addEventListener('click', e => { const b = e.target.closest('[data-ag]'); if (b) FAI[b.dataset.ag]() });
   largo.addEventListener('change', () => S.vista === 'oggi' && cal() && aggiorna());
