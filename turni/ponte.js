@@ -33,7 +33,7 @@ const Ponte = (() => {
     d.querySelector('[data-via]').onclick = () => { d.hidden = true; d.innerHTML = ''; if (!ios) L.set('chiuso', 1) };
     /* l'icona deve aprire il link con la chiave: Safari legge qui da dove partire */
     const base = location.origin + location.pathname, m = document.querySelector('link[rel=manifest]');
-    if (ios && m) m.href = 'data:application/manifest+json,' + encodeURIComponent(JSON.stringify({ name: 'I miei turni', short_name: 'Turni', lang: 'it', id: base, scope: base, start_url: link(), display: 'standalone', background_color: '#f2f2f4', theme_color: '#f2f2f4', icons: [192, 512].map(n => ({ src: `${base}icona-${n}.png`, sizes: `${n}x${n}`, type: 'image/png' })) }));
+    if (ios && m) m.href = 'data:application/manifest+json,' + encodeURIComponent(JSON.stringify({ name: 'I miei turni', short_name: 'Turni', lang: 'it', id: base, scope: base, start_url: link(), display: 'standalone', background_color: '#f2f2f4', theme_color: '#f2f2f4', icons: [192, 512].map(n => ({ src: `${base}icona-${n}.png?v=2`, sizes: `${n}x${n}`, type: 'image/png' })) }));
   }
   const copia = async () => { try { await navigator.clipboard.writeText(link()); return true } catch { return false } };
   addEventListener('hashchange', () => { const n = leggi(location.hash); if (n && n.id !== conf?.id) location.reload() });
