@@ -18,7 +18,11 @@ async function salva(nome, dati) { // 65 byte chiave usa e getta, 12 byte iv, te
   fs.writeFileSync(path.join(dir, nome + '.bin'), Buffer.concat([mio, iv, Buffer.from(await w.subtle.encrypt({ name: 'AES-GCM', iv }, k, testo))]));
 }
 const errore = c => Object.assign(new Error(c), { c });
-async function chiama(url, opt) {
+const ATTESA = +(process.env.ATTESA || 20000);
+async function chiama(url, opt) { // se Garmin è occupato o non risponde riprova altre due volte
+  for (let i = 1; ; i++) try { return await una(url, opt) } catch (e) { if (i > 2 || e.c === 'chiave') throw e; await new Promise(r => setTimeout(r, i * ATTESA)) }
+}
+async function una(url, opt) {
   let r; try { r = await fetch(API + url, { ...opt, signal: AbortSignal.timeout(30000) }) } catch (e) { throw errore('rete') }
   if (r.status === 401 || r.status === 403) throw errore('chiave'); if (r.status === 429) throw errore('troppe'); if (r.status === 204 || r.status === 404) return null; if (!r.ok) throw errore('garmin');
   return r.text();
