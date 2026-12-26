@@ -9,7 +9,7 @@
 <ol>
 <li><h2>Copia lo script</h2><button class="main" id="copia">Copia lo script</button></li>
 <li><h2>Incollalo su Google</h2><p>Apri <a href="https://script.google.com/home" target="_blank" rel="noopener">script.google.com</a> con <b>l’account Google che ha il calendario dei turni e il file Presenze</b>. Apri il progetto dei turni che hai già, oppure premi “Nuovo progetto”.</p><p>Clicca dentro il codice, premi Cmd + A, poi Cmd + V per sostituire tutto, poi Cmd + S per salvare.</p><p>Se Google dice “Impossibile aprire il file in questo momento”, di solito nel browser ci sono più account Google e ne sta usando un altro. Apri script.google.com in una finestra in incognito ed entra solo con l’account dei turni.</p></li>
-<li><h2>Dai i permessi</h2><p>Sopra il codice, nel menu delle funzioni scegli <b>prepara</b>, poi premi <b>Esegui</b>. Google chiede il permesso per Calendar, per Drive e per il controllo automatico.</p><p>Su Drive lo script legge soltanto Turni.csv, il file che Presenze scrive a ogni salvataggio. L’avviso “app non verificata” compare perché lo script è tuo: premi “Avanzate”, poi il link per continuare, poi “Consenti”.</p><p>Quando in basso leggi “Tutto pronto”, continua.</p></li>
+<li><h2>Dai i permessi</h2><p>Sopra il codice, nel menu delle funzioni scegli <b>prepara</b>, poi premi <b>Esegui</b>. Google chiede il permesso per Calendar, per Drive e per il controllo automatico.</p><p>Su Drive lo script legge Turni.csv, il file che Presenze scrive a ogni salvataggio, e nel file Presenze solo le righe di ritardi, entrate e uscite. L’avviso “app non verificata” compare perché lo script è tuo: premi “Avanzate”, poi il link per continuare, poi “Consenti”.</p><p>Quando in basso leggi “Tutto pronto”, continua.</p></li>
 <li><h2>Pubblicalo</h2><p>In alto a destra premi il pulsante blu del deployment.</p><p><b>Se il progetto era già pubblicato:</b> scegli “Gestisci deployment”, premi la matita, in “Versione” scegli <b>Nuova versione</b> e conferma. L’app sull’iPhone si aggiorna da sola.</p><p><b>Se è la prima volta:</b> scegli “Nuovo deployment”, premi l’ingranaggio e scegli <b>App web</b>. In “Esegui come” lascia te stesso, in “Chi può accedere” scegli <b>Chiunque</b>, poi conferma.</p></li>
 <li><h2>Controlla che funzioni</h2><p>Google mostra l’URL dell’app web, che termina con <b>/exec</b>. Copialo e incollalo qui senza aprirlo.</p><input id="url" aria-label="URL dell’app web" autocomplete="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec"><p><button class="main" id="prova">Controlla</button></p><p id="esito" role="status"></p></li>
 <li><h2>Passa all’iPhone, solo la prima volta</h2><p id="dopo">Quando il controllo riesce, qui compare un codice QR.</p><div id="qr"></div><p>Inquadra il codice con la fotocamera, apri il link in Safari e controlla di vedere i turni. Poi tocca Condividi e “Aggiungi alla schermata Home”.</p><p>Se aprendo l’icona l’app chiede il link, torna in Safari, tocca <b>Copia il link</b>, poi apri l’icona e tocca <b>Incolla il link</b>.</p><p>Il codice e l’URL danno accesso ai tuoi turni: non condividerli.</p></li>
@@ -19,7 +19,8 @@
  * Ponte tra l&#x27;app &quot;I miei turni&quot;, il file Presenze e il tuo Google Calendar. Gira nel tuo account Google.
  *
  * Il file Presenze, a ogni salvataggio, scrive Turni.csv sul tuo Drive. Questo script lo legge e porta nel calendario solo i giorni
- * che sono cambiati nel file. Da Drive legge soltanto Turni.csv e non modifica nessun file.
+ * che sono cambiati nel file. Ritardi, entrate e uscite anticipate o posticipate li legge dal file Presenze stesso: solo quelle cinque
+ * righe dei fogli da 1 a 12. Non modifica nessun file.
  *
  * L&#x27;indirizzo dell&#x27;app web (quello che finisce con /exec) è la chiave: chi ce l&#x27;ha può vedere e cambiare i turni, quindi non
  * condividerlo. Per annullarlo, archivia il deployment e creane uno nuovo.
@@ -32,10 +33,11 @@ function prepara() {
   memoria().setProperty(&#x27;file:auto&#x27;, &#x27;1&#x27;);
   const fine = Date.now() + 240000;
   while (!sincronizza() &amp;&amp; Date.now() &lt; fine) Utilities.sleep(500);
+  sincronizzaOrari();
   const s = stato();
-  Logger.log(s.manca ? &#x27;Non trovo Turni.csv su questo Google Drive. Controlla di essere nell’account giusto.&#x27; : &#x27;Tutto pronto. Turni letti dal file: &#x27; + Object.keys(s.giorni).length);
+  Logger.log(s.manca ? &#x27;Non trovo Turni.csv su questo Google Drive. Controlla di essere nell’account giusto.&#x27; : &#x27;Tutto pronto. Turni letti dal file: &#x27; + Object.keys(s.giorni).length + &#x27;. &#x27; + (s.orariErrore ? &#x27;Ritardi, entrate e uscite non letti: &#x27; + s.orariErrore : &#x27;Giorni con ritardi, entrate o uscite diverse: &#x27; + Object.keys(s.orari).length));
 }
-function controlla() { try { sincronizza(); } catch (e) { console.warn(e); } }
+function controlla() { try { sincronizza(); } catch (e) { console.warn(e); } sincronizzaOrari(); }
 
 function doGet() {
   return HtmlService.createHtmlOutput(&#x27;&lt;div style=&quot;font:18px/1.5 -apple-system,system-ui,sans-serif;max-width:30em;margin:12vh auto;padding:0 24px;color:#1a1a1a&quot;&gt;&lt;h1&gt;Lo script funziona&lt;/h1&gt;&lt;p&gt;Copia l’indirizzo di questa pagina, torna nella guida e incollalo nell’ultimo passo.&lt;/p&gt;&lt;/div&gt;&#x27;).setTitle(&#x27;I miei turni&#x27;);
@@ -136,11 +138,62 @@ function sincronizza() {
     return finito;
   } finally { chiave.releaseLock(); }
 }
+
+/* ---------- ritardi, entrate e uscite, in minuti ---------- */
+const VOCI = { &#x27;RITARDO (MIN)&#x27;: &#x27;rit&#x27;, &#x27;ENTRATA POST. (MIN)&#x27;: &#x27;post&#x27;, &#x27;USCITA ANT. (MIN)&#x27;: &#x27;ant&#x27;, &#x27;ENTRATA ANT. (MIN)&#x27;: &#x27;pre&#x27;, &#x27;USCITA POST. (MIN)&#x27;: &#x27;dopo&#x27; };
+/* &quot;Presenze 2026.xlsm&quot;: un file per anno, il più recente se ce n&#x27;è più di uno. */
+function cercaPresenze() {
+  const o = {}, i = DriveApp.searchFiles(&#x27;title contains &quot;Presenze&quot; and trashed = false and &quot;me&quot; in owners&#x27;);
+  while (i.hasNext()) { const f = i.next(), m = /^Presenze (\d{4})\.xls[mx]$/i.exec(f.getName()); if (m &amp;&amp; (!o[m[1]] || f.getLastUpdated() &gt; o[m[1]].getLastUpdated())) o[m[1]] = f; }
+  return o;
+}
+/* Rilegge un file solo se è stato salvato di nuovo. Se non ci riesce tiene i dati di prima e riprova dopo cinque minuti. Non blocca mai i turni. */
+function sincronizzaOrari() {
+  let chiave;
+  try {
+    const p = memoria(), f = cercaPresenze(), v = a =&gt; String(f[a].getLastUpdated().getTime());
+    const daFare = () =&gt; Object.keys(f).filter(a =&gt; p.getProperty(&#x27;orari:v:&#x27; + a) !== v(a) &amp;&amp; !(Number(p.getProperty(&#x27;orari:riprova&#x27;) || 0) &gt; Date.now()));
+    if (!daFare().length) return;
+    chiave = LockService.getScriptLock(); if (!chiave.tryLock(500)) { chiave = null; return; }
+    daFare().forEach(a =&gt; {
+      const quando = v(a), parti = {}; Utilities.unzip(f[a].getBlob().setContentType(&#x27;application/zip&#x27;)).forEach(b =&gt; { parti[b.getName()] = b; });
+      const testo = JSON.stringify(leggiOrari(n =&gt; { if (!parti[n]) throw new Error(&#x27;nel file manca &#x27; + n); return parti[n].getDataAsString(&#x27;UTF-8&#x27;); }, Number(a)));
+      const cambiato = p.getProperty(&#x27;orari:&#x27; + a) !== testo; p.setProperties({ [&#x27;orari:&#x27; + a]: testo, [&#x27;orari:v:&#x27; + a]: quando }); if (cambiato) scatto();
+    });
+    if (p.getProperty(&#x27;orari:errore&#x27;)) { p.deleteProperty(&#x27;orari:errore&#x27;); scatto(); }
+  } catch (e) {
+    console.warn(e); const p = memoria(), m = String(e &amp;&amp; e.message || e).slice(0, 160), nuovo = p.getProperty(&#x27;orari:errore&#x27;) !== m;
+    p.setProperties({ &#x27;orari:errore&#x27;: m, &#x27;orari:riprova&#x27;: String(Date.now() + 300000) }); if (nuovo) scatto();
+  } finally { if (chiave) chiave.releaseLock(); }
+}
+/* Un file Excel è uno zip di testi: qui si aprono solo i fogli da 1 a 12 e si tengono solo le righe di VOCI, riconosciute dal nome in colonna B. */
+function leggiOrari(prendi, anno) {
+  const testi = (prendi(&#x27;xl/sharedStrings.xml&#x27;).match(/&lt;si&gt;[\s\S]*?&lt;\/si&gt;|&lt;si\/&gt;/g) || []).map(s =&gt; (s.match(/&lt;t[^&gt;]*&gt;[^&lt;]*&lt;\/t&gt;/g) || []).map(t =&gt; t.replace(/&lt;[^&gt;]+&gt;/g, &#x27;&#x27;)).join(&#x27;&#x27;));
+  const attr = (s, n) =&gt; { const m = new RegExp(&#x27; &#x27; + n + &#x27;=&quot;([^&quot;]+)&quot;&#x27;).exec(s); return m ? m[1] : &#x27;&#x27;; }, rel = {}, o = {}; let righe = 0;
+  (prendi(&#x27;xl/_rels/workbook.xml.rels&#x27;).match(/&lt;Relationship [^&gt;]*&gt;/g) || []).forEach(r =&gt; { rel[attr(r, &#x27;Id&#x27;)] = attr(r, &#x27;Target&#x27;).replace(/^\/?(xl\/)?/, &#x27;xl/&#x27;); });
+  (prendi(&#x27;xl/workbook.xml&#x27;).match(/&lt;sheet [^&gt;]*&gt;/g) || []).forEach(s =&gt; {
+    const mese = Number(attr(s, &#x27;name&#x27;)); if (!(mese &gt;= 1 &amp;&amp; mese &lt;= 12)) return;
+    const x = prendi(rel[attr(s, &#x27;r:id&#x27;)]).replace(/&lt;(?:c|row) [^&gt;]*\/&gt;/g, &#x27;&#x27;);
+    (x.match(/&lt;row r=&quot;(?:[1-9]|[1-3]\d|40)&quot;[\s\S]*?&lt;\/row&gt;/g) || []).forEach(r =&gt; {
+      const b = /&lt;c r=&quot;B\d+&quot;[^&gt;]*t=&quot;s&quot;[^&gt;]*&gt;&lt;v&gt;(\d+)&lt;\/v&gt;/.exec(r), voce = b &amp;&amp; VOCI[String(testi[b[1]]).trim().toUpperCase()]; if (!voce) return; righe++;
+      (r.match(/&lt;c r=&quot;[A-Z]+\d+&quot;[^&gt;]*&gt;[\s\S]*?&lt;\/c&gt;/g) || []).forEach(c =&gt; {
+        const p = /^&lt;c r=&quot;([A-Z]+)\d+&quot;([^&gt;]*)&gt;[\s\S]*?&lt;v&gt;([\d.]+)&lt;\/v&gt;/.exec(c); if (!p || / t=&quot;/.test(p[2])) return;
+        /* la colonna C è il giorno 1 */
+        const g = p[1].split(&#x27;&#x27;).reduce((a, l) =&gt; a * 26 + l.charCodeAt(0) - 64, 0) - 2, n = Math.round(Number(p[3])); if (g &lt; 1 || g &gt; new Date(anno, mese, 0).getDate() || !(n &gt; 0)) return;
+        const k = anno + &#x27;-&#x27; + (&#x27;0&#x27; + mese).slice(-2) + &#x27;-&#x27; + (&#x27;0&#x27; + g).slice(-2); (o[k] = o[k] || {})[voce] = n;
+      });
+    });
+  });
+  if (!righe) throw new Error(&#x27;non trovo le righe dei ritardi nei fogli da 1 a 12&#x27;);
+  return o;
+}
+function orariLetti() { const p = memoria().getProperties(), o = {}; for (const k in p) if (/^orari:\d{4}$/.test(k)) Object.assign(o, JSON.parse(p[k])); return o; }
+
 function stato(rev) {
   const p = memoria(), r = p.getProperty(&#x27;file:rev&#x27;) || &#x27;&#x27;, v = Number(p.getProperty(&#x27;file:v&#x27;) || 0), base = { rev: r, salvato: v, auto: !!p.getProperty(&#x27;file:auto&#x27;), mancano: Number(p.getProperty(&#x27;file:mancano&#x27;) || 0) };
-  if (!v &amp;&amp; !r) return Object.assign(base, { manca: true, giorni: {}, novita: [], diff: {} });
+  if (!v &amp;&amp; !p.getProperty(&#x27;file:mancano&#x27;)) return Object.assign(base, { manca: true, giorni: {}, novita: [], diff: {}, orari: {} });
   if (rev &amp;&amp; rev === r) return Object.assign(base, { uguale: true });
-  return Object.assign(base, { giorni: giorniLetti(), novita: leggiJ(&#x27;file:novita&#x27;, []), diff: leggiJ(&#x27;file:diff&#x27;, {}), vuoti: leggiJ(&#x27;file:vuoti&#x27;, []) });
+  return Object.assign(base, { giorni: giorniLetti(), novita: leggiJ(&#x27;file:novita&#x27;, []), diff: leggiJ(&#x27;file:diff&#x27;, {}), vuoti: leggiJ(&#x27;file:vuoti&#x27;, []), orari: orariLetti(), orariErrore: p.getProperty(&#x27;orari:errore&#x27;) || &#x27;&#x27; });
 }
 
 /* ---------- richieste dell&#x27;app ---------- */
@@ -153,7 +206,7 @@ function voce(e) {
 /* Manda all&#x27;app solo i turni: gli altri impegni restano qui. */
 const AZIONI = {
   account: () =&gt; ({ nome: agenda().getId() }),
-  file: q =&gt; { sincronizza(); return stato(q.rev); },
+  file: q =&gt; { sincronizza(); sincronizzaOrari(); return stato(q.rev); },
   scegli: q =&gt; { const g = String(q.giorno), d = leggiJ(&#x27;file:diff&#x27;, {}); if (!d[g]) return stato(); delete d[g]; memoria().setProperty(&#x27;file:diff&#x27;, JSON.stringify(d)); scatto(); return stato(); },
   list_events: q =&gt; ({ events: agenda().getEvents(mezzanotte(q.startTime), mezzanotte(q.endTime)).map(voce)
     .filter(v =&gt; v.description || (q.names || []).indexOf(String(v.summary).trim().toLowerCase()) &gt;= 0) }),

@@ -94,3 +94,8 @@ label{display:grid;gap:6px;font-size:15px;color:var(--soft)}input,textarea{width
 @media(min-width:820px){main#app{padding-inline:32px;padding-top:28px}.due{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:start}.due.largo{grid-template-columns:minmax(0,1.7fr) minmax(0,1fr)}.anno{grid-template-columns:repeat(4,minmax(0,1fr))}dialog{margin:auto;border-radius:28px;padding:20px}#mese .g{min-height:84px}}
 @media(max-width:819px){.due{display:grid;gap:16px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+.pm.rit{background:linear-gradient(var(--k),var(--k)) 3px 0/2.5px 5px no-repeat,linear-gradient(var(--k),var(--k)) 3px 100%/2.5px 2px no-repeat}
+.pm{position:absolute;top:5px;right:5px;width:8px;height:8px;text-decoration:none;background:linear-gradient(var(--k),var(--k)) center/8px 2px no-repeat}.pm.piu{background:linear-gradient(var(--k),var(--k)) center/8px 2px no-repeat,linear-gradient(var(--k),var(--k)) center/2px 8px no-repeat}.pm.rit{width:8px;height:9px}.c.const .pm{right:15px}.g .pm{right:auto;left:6px;top:7px}
+.gio .ex{flex:none;font-size:14px;font-weight:400;white-space:nowrap;color:var(--soft);text-align:right;line-height:1.25}.gio .ex>*{display:block}.gio .ex b{color:var(--ink);font-size:15px;font-weight:600}.gio.qui .ex b{color:inherit}.gio.qui .ex{color:inherit}@media(max-width:374px){.gio .r{gap:9px;padding-right:10px}.gio.qui .t{font-size:21px}.gio .ex{font-size:13px}}
+.minuti li{display:flex;justify-content:space-between;gap:12px;padding:10px 4px;border-bottom:1px solid var(--line)}
