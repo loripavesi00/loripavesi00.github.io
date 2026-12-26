@@ -51,7 +51,28 @@ if (tok && err !== 'chiave') try { // un anno di VO2max; se fallisce resta il fi
   const r = await chiama(`/metrics-service/metrics/maxmet/daily/${meno(364)}/${oggi}`, { headers: { Authorization: 'Bearer ' + String(tok).trim(), Accept: 'application/json' } });
   if (r) { await salva('vo2max', { at: Date.now(), r: JSON.parse(r) }); vo = 'sì' }
 } catch (e) { vo = e.c || 'errore' }
+/* calorie e passi, un elenco che cresce fino a 120 giorni. Qui i file per l'app non si possono riaprire, quindi
+   l'azione tiene anche una sua copia, cifrata con una chiave ricavata da GARMIN_KEY: se la chiave cambia riparte da 35 giorni */
+let kc = 'no'; const copia = path.join(dir, 'calorie-copia.bin');
+if (tok && err !== 'chiave') {
+  const k = await w.subtle.importKey('raw', await w.subtle.digest('SHA-256', new TextEncoder().encode('calorie|' + KEY)), 'AES-GCM', false, ['encrypt', 'decrypt']);
+  let C = {}, letti = 0; try { const b = fs.readFileSync(copia); C = JSON.parse(new TextDecoder().decode(await w.subtle.decrypt({ name: 'AES-GCM', iv: b.subarray(0, 12) }, k, b.subarray(12)))) } catch (e) { }
+  try {
+    for (let i = 0; i < 35; i++) {
+      const g = meno(i); if (g in C && i > (tutti ? 13 : 2)) continue;
+      const t = await chiama('/usersummary-service/usersummary/daily?calendarDate=' + g, { headers: { Authorization: 'Bearer ' + String(tok).trim(), Accept: 'application/json' } }), j = t ? JSON.parse(t) : null;
+      if (j?.totalKilocalories > 0) C[g] = [Math.round(j.totalKilocalories), Math.round(j.activeKilocalories || 0), j.totalSteps ?? null]; else if (i > 2) C[g] ??= null;
+      letti++; await new Promise(r => setTimeout(r, 700));
+    }
+    kc = 'sì'
+  } catch (e) { kc = e.c || 'errore' }
+  if (letti) {
+    for (const g in C) if (g < meno(120)) delete C[g];
+    const iv = w.getRandomValues(new Uint8Array(12)), t = JSON.stringify(C); fs.writeFileSync(copia, Buffer.concat([iv, Buffer.from(await w.subtle.encrypt({ name: 'AES-GCM', iv }, k, new TextEncoder().encode(t.padEnd(8192))))]));
+    await salva('calorie', { at: Date.now(), d: C });
+  }
+}
 const tieni = new Set(Array.from({ length: GIORNI }, (_, i) => meno(i) + '.bin'));
 for (const f of fs.readdirSync(dir)) if (/^\d{4}-\d\d-\d\d\.bin$/.test(f) && !tieni.has(f)) fs.rmSync(path.join(dir, f));
 await salva('stato', { at: Date.now(), err });
-console.log(err ? 'Non riuscito: ' + err : 'Fatto', '- giorni letti:', n, '- VO2max:', vo);
+console.log(err ? 'Non riuscito: ' + err : 'Fatto', '- giorni letti:', n, '- VO2max:', vo, '- calorie:', kc);
