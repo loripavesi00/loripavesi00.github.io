@@ -28,7 +28,7 @@ const modoDi = n => { const p = leggi(n); return p.puro ? 's' : p.st ? 'x' : p.c
 /* ---------- stato ---------- */
 /* ev: eventi letti da Google per mese; file: ciò che c'è nel file Presenze; note: appunti dei giorni */
 const S = { vista: 'oggi', giorno: oggi(), filtro: '', msg: '', vecchio: false, avvio: true, ...(L.get('vista') || {}), errore: null };
-S.giorno = oggi(); S.filtro = ''; S.passate = 0; S.future = 4;
+S.giorno = oggi(); S.filtro = ''; 
 const C = L.get('copia') || { mesi: {}, letto: {} }; let file = L.get('file'), note = L.get('note') || {}, visto = L.get('visto') || 0, scrive = 0, fresco = 0;
 const salva = () => { L.set('copia', C); L.set('file', file) };
 const evento = k => C.mesi[k.slice(0, 7)]?.[k] || null, turno = k => evento(k)?.n || '';
@@ -105,7 +105,7 @@ async function aggiorna(tutto) {
       await leggiMesi(t.slice(8) < '08' ? mesePiu(t, -1) : t, mesePiu(t, 1)); if (Math.abs(dt(v) - dt(t)) > 25 * 864e5) await leggiMesi(v, v);
       fresco = Date.now(); S.errore = null; S.avvio = false; salva(); disegna(); await straordinari();
       if (tutto || nuovo || !Object.keys(note).length) Ponte.chiama('db_all').then(d => { if (attesaC) d[DB_COLORI] = note[DB_COLORI]; note = d; L.set('note', d); tingi(); disegna() }).catch(() => { });
-      for (const m of daLeggere()) { await leggiMesi(m, mesePiu(m, 2)); salva(); if (S.vista !== 'oggi') disegna() }
+      for (const m of daLeggere()) { await leggiMesi(m, mesePiu(m, 2)); salva(); disegna() }
       if (file?.mancano) setTimeout(controlla, 1500);
     } catch (e) { S.errore = e; S.avvio = false; disegna() } finally { gira = null }
   })();
@@ -134,7 +134,7 @@ function scrivi(k, n, annulla = true) {
       if (!n) { if (id) await Ponte.chiama('delete_event', { eventId: id }) }
       else if (id) { await Ponte.chiama('update_event', { eventId: id, summary: n }); metti(k, { ...e, id, n }) }
       else metti(k, { id: (await Ponte.chiama('create_event', { summary: n, startTime: k + 'T00:00:00' })).id, n, m: true });
-      avvisa(n ? `${cap(fmt(k, { weekday: 'short', day: 'numeric', month: 'short' }))}: ${voce(n).toLowerCase()}` : 'Turno tolto', annulla ? () => scrivi(k, prima, false) : null);
+      if (annulla !== null) avvisa(n ? `${cap(fmt(k, { weekday: 'short', day: 'numeric', month: 'short' }))}: ${voce(n).toLowerCase()}` : 'Turno tolto', annulla ? () => scrivi(k, prima, false) : null);
     } catch (x) { metti(k, e); avvisa('Non salvato. ' + Ponte.perche(x)) } finally { scrive++; salva(); disegna() }
   });
 }
@@ -158,24 +158,13 @@ function avvisi() {
   return S.errore ? `<div class="avviso" role="status"><p>${esc(Ponte.perche(S.errore))}</p><button data-fa="riprova">Riprova</button></div>` : S.vecchio ? '<div class="avviso"><p><b>Manca un passo dal Mac.</b> Aggiorna lo script su Google e l’app seguirà il file Presenze a ogni salvataggio.</p><a href="collega.html"><button tabindex="-1">Guida</button></a></div>' : d ? `<div class="avviso"><p>${d === 1 ? 'In un giorno' : `In ${d} giorni`} il file e il calendario non coincidono.</p><button data-fa="vista" data-v="file">Scegli</button></div>` : '';
 }
 const testa = (t, s, b = '') => `<header class="testa"><div><h1>${t}</h1><p id="stato">${s}</p></div>${b}</header>`;
+/* prossimo riposo, notte, weekend libero e ferie */
+function inArrivo() {
+  const lib = k => LIBERO.test(leggi(turno(k)).base), date = (a, b) => a.slice(0, 7) === b.slice(0, 7) ? `${+a.slice(8)}–${fmt(b, { day: 'numeric', month: 'long' })}` : `${fmt(a, { day: 'numeric', month: 'short' })} – ${fmt(b, { day: 'numeric', month: 'short' })}`, e = b => prossimo(k => leggi(turno(k)).base === b);
+  const l = [['Prossimo riposo', e('Riposo')], ['Prossima notte', e('Notte')], ['Prossimo weekend libero', prossimo(k => dt(k).getDay() === 6 && lib(k) && lib(piu(k, 1)))], ['Prossime ferie', e('Ferie')]].filter(x => x[1]);
+  return l.length ? `<section class="card"><h2>In arrivo</h2><ul class="lista">${l.map(([a, k]) => `<li><button data-fa="vai" data-k="${k}"><span class="q ${classe(turno(k))}">${lettera(turno(k))}</span><span class="t"><b>${a}</b><span>${a.includes('weekend') ? date(k, piu(k, 1)) : cap(fmt(k, { weekday: 'long', day: 'numeric', month: 'long' }))}</span></span><span class="soft">${fra(k)}</span></button></li>`).join('')}</ul></section>` : '';
+}
 const V = {
-  /* agenda: la settimana a caselle, poi una riga per ogni giorno con il nome del turno */
-  oggi() {
-    const t = oggi(), lu = lunedi(t), lib = k => LIBERO.test(leggi(turno(k)).base), we = prossimo(k => dt(k).getDay() === 6 && lib(k) && lib(piu(k, 1)));
-    const cose = [['Prossimo riposo', prossimo(k => leggi(turno(k)).base === 'Riposo')], ['Prossima notte', prossimo(k => leggi(turno(k)).base === 'Notte')], ['Prossimo weekend libero', we], ['Prossime ferie', prossimo(k => leggi(turno(k)).base === 'Ferie')]].filter(x => x[1]);
-    const nov = (file?.novita || []).slice(0, 3), ultimo = Object.values(C.mesi).flatMap(Object.keys).sort().pop() || t, fine = ultimo > t ? ultimo : t, sett = [];
-    for (let i = -S.passate; i < S.future; i++) { const a = i === 0 && !S.passate ? t : piu(lu, 7 * i), z = piu(lu, 7 * i + 6), b = z < fine ? z : fine; if (a > fine) break; sett.push([i, a, b]) }
-    const nome = i => i === 0 ? S.passate ? 'Questa settimana' : 'Da oggi' : i === 1 ? 'Prossima settimana' : i === -1 ? 'Settimana scorsa' : i > 0 ? `Fra ${i} settimane` : `${-i} settimane fa`;
-    const date = (a, b) => a === b ? fmt(a, { day: 'numeric', month: 'long' }) : a.slice(0, 7) === b.slice(0, 7) ? `${+a.slice(8)}–${fmt(b, { day: 'numeric', month: 'long' })}` : `${fmt(a, { day: 'numeric', month: 'short' })} – ${fmt(b, { day: 'numeric', month: 'short' })}`;
-    const riga = k => { const n = turno(k), x = nota(k); return `<button class="${classe(n)} ${k === t ? 'oggi' : ''}" data-fa="giorno" data-k="${k}" aria-label="${esc(cap(fmt(k, { weekday: 'long', day: 'numeric', month: 'long' })))}: ${esc(voce(n))}${x ? '. Nota: ' + esc(x) : ''}"><span>${cap(fmt(k, { weekday: 'long' }))} ${+k.slice(8)}</span><b>${n ? testo(n) : 'Nessun turno'}</b>${file?.diff?.[k] ? `<small>Nel file: ${esc(voce(file.diff[k].file).toLowerCase())}</small>` : ''}${x ? `<small>${esc(x)}</small>` : ''}</button>` };
-    const altre = piu(lu, 7 * S.future) <= fine, dopo = cap(fmt(piu(fine, 1), { month: 'long', year: 'numeric' })).toLowerCase();
-    return testa('Agenda', esc(statoFile()), `<button class="tondo" data-fa="colori" aria-label="Colori dei turni">${ic(I.tinte)}</button><button class="tondo" data-fa="aggiorna" aria-label="Aggiorna">${ic(I.gira)}</button>`) + `<div class="pila">${avvisi()}<div class="due"><div class="pila"><section class="card" aria-label="Questa settimana"><div class="sett">${testate(lu)}${giorni(lu, piu(lu, 6)).map(k => cella(k)).join('')}</div></section>
-    <div class="riga pari"><button data-fa="passate">${S.passate ? 'Settimana prima' : 'Mostra i giorni passati'}</button>${S.passate ? '<button data-fa="daoggi">Torna a oggi</button>' : ''}</div>
-    ${sett.map(([i, a, b]) => `<section class="righe"><h2>${nome(i)}<span>${date(a, b)}</span></h2>${giorni(a, b).map(riga).join('')}</section>`).join('')}
-    ${altre ? '<button data-fa="future">Mostra altre settimane</button>' : `<p class="soft" style="font-size:15px">I turni di ${dopo} in poi compariranno appena li compili nel file.</p>`}</div>
-    <div class="pila">${cose.length ? `<section class="card"><h2>In arrivo</h2><ul class="lista">${cose.map(([a, k]) => `<li><button data-fa="vai" data-k="${k}"><span class="q ${classe(turno(k))}">${lettera(turno(k))}</span><span class="t"><b>${a}</b><span>${a.includes('weekend') ? date(k, piu(k, 1)) : cap(fmt(k, { weekday: 'long', day: 'numeric', month: 'long' }))}</span></span><span class="soft">${fra(k)}</span></button></li>`).join('')}</ul></section>` : ''}
-    ${nov.length ? `<section class="card"><h2>Ultime modifiche nel file</h2>${novita(nov)}</section>` : ''}</div></div></div>`;
-  },
   mese() {
     const g = S.giorno, a = mese1(g), b = meseFine(g), da = lunedi(a), fin = piu(lunedi(b), 6), t = oggi(), c = conti(giorni(a, b)), qui = g.slice(0, 7) === t.slice(0, 7);
     return testa(cap(fmt(a, { month: 'long' })), a.slice(0, 4), `${qui ? '' : '<button data-fa="questo">Oggi</button>'}<button class="tondo" data-fa="mese" data-n="-1" aria-label="Mese precedente">${ic(I.sx)}</button><button class="tondo" data-fa="mese" data-n="1" aria-label="Mese successivo">${ic(I.dx)}</button><button class="tondo" data-fa="immagine" aria-label="Condividi il mese">${ic(I.su)}</button>`) + `<div class="pila">${avvisi()}<div class="due largo"><section class="card" id="mese"><div class="sett">${testate(da)}</div><div class="sett gg">${giorni(da, fin).map(k => cella(k, { fuori: k < a || k > b, filtra: 1 })).join('')}</div></section>
@@ -185,7 +174,7 @@ const V = {
     const y = S.giorno.slice(0, 4), t = oggi(), tutti = giorni(y + '-01-01', y + '-12-31'), c = conti(tutti);
     let we = 0, lib = k => LIBERO.test(leggi(turno(k)).base); tutti.forEach(k => { if (dt(k).getDay() === 6 && lib(k) && lib(piu(k, 1))) we++ });
     return testa(y, c.tot ? `${c.tot} giorni con un turno` : 'Nessun turno in questo anno', `<button class="tondo" data-fa="anno" data-n="-1" aria-label="Anno precedente">${ic(I.sx)}</button><button class="tondo" data-fa="anno" data-n="1" aria-label="Anno successivo">${ic(I.dx)}</button>`) + `<div class="pila">${avvisi()}<div class="due largo"><section class="card anno">${Array.from({ length: 12 }, (_, i) => { const a = `${y}-${pad(i + 1)}-01`, v = (dt(a).getDay() + 6) % 7; return `<button data-fa="apri" data-k="${a}" class="${a.slice(0, 7) === t.slice(0, 7) ? 'ora' : ''}" aria-label="Apri ${fmt(a, { month: 'long' })}"><strong>${cap(fmt(a, { month: 'long' }))}</strong><span class="mini">${'<i class="x"></i>'.repeat(v)}${giorni(a, meseFine(a)).map(k => `<i class="${classe(turno(k))} ${k === t ? 'oggi' : ''} ${S.filtro && !passa(k) ? 'spento' : ''}"></i>`).join('')}</span></button>` }).join('')}</section>
-    <div class="pila">${tasselli(c)}<section class="card"><ul class="lista"><li><div><span class="t"><b>Weekend liberi</b><span>Sabato e domenica entrambi a riposo, ferie o permesso</span></span><b>${we}</b></div></li></ul></section></div></div></div>`;
+    <div class="pila">${tasselli(c)}${y === t.slice(0, 4) ? inArrivo() : ''}<section class="card"><ul class="lista"><li><div><span class="t"><b>Weekend liberi</b><span>Sabato e domenica entrambi a riposo, ferie o permesso</span></span><b>${we}</b></div></li></ul></section></div></div></div>`;
   },
   file() {
     const d = Object.entries(file?.diff || {}), nov = file?.novita || [], vuoti = (file?.vuoti || []).map(m => fmt(m + '-01', { month: 'long', year: 'numeric' }));
@@ -202,14 +191,133 @@ const novita = l => `<ul class="lista">${l.map(n => `<li><div><span class="q ${c
 function conti(l) { const o = { tot: 0, st: 0, note: 0, b: {} }; for (const k of l) { const p = leggi(turno(k)); if (!p.base) continue; o.tot++; o.b[p.base] = (o.b[p.base] || 0) + 1; if (p.st) o.st++; if (nota(k)) o.note++ } return o }
 const tasselli = c => { const altri = Object.entries(c.b).filter(([b]) => !['Mattino', 'Pomeriggio', 'Notte', 'Riposo'].includes(b)), f = (x, h, k) => `<button class="${k}" data-fa="filtro" data-f="${esc(x)}" aria-pressed="${S.filtro === x}">${h}</button>`;
   return `<div class="conta">${[['Mattino', 'Mattine'], ['Pomeriggio', 'Pome'], ['Notte', 'Notti'], ['Riposo', 'Riposi']].map(([b, t]) => f(b, `<b>${c.b[b] || 0}</b>${t}`, classe(b))).join('')}</div>${altri.length || c.st || c.note ? `<div class="chips">${c.st ? f('ST', `Straordinari <b>${c.st}</b>`, 'chip') : ''}${altri.map(([b, n]) => f(b, `${esc(({ Permesso: 'Permessi', Giornata: 'Giornate', Fermata: 'Fermate' })[b] || b)} <b>${n}</b>`, 'chip')).join('')}${c.note ? f('NOTE', `Con nota <b>${c.note}</b>`, 'chip') : ''}</div>` : ''}` };
-function pallino() { const e = $('stato'); if (e && (S.vista === 'oggi' || S.vista === 'file')) e.textContent = statoFile() }
+/* ---------- agenda: calendario a colori in alto, giorni da scorrere sotto, sempre allineati ---------- */
+const CORTI = { Mattino: 'Matt', Pomeriggio: 'Pome', Notte: 'Notte', Riposo: 'Rip', Ferie: 'Ferie', Permesso: 'Perm', Malattia: 'Mal', Giornata: 'Giorn', Fermata: 'Ferm' };
+const PLUR = { Mattino: ['mattina', 'mattine'], Pomeriggio: ['pomeriggio', 'pomeriggi'], Notte: ['notte', 'notti'], Riposo: ['riposo', 'riposi'], Ferie: ['giorno di ferie', 'giorni di ferie'], Permesso: ['permesso', 'permessi'], Malattia: ['giorno di malattia', 'giorni di malattia'], Giornata: ['giornata', 'giornate'], Fermata: ['fermata', 'fermate'] };
+const quanti = (n, b) => `${n} ${(PLUR[b] || [b.toLowerCase(), b.toLowerCase()])[n === 1 ? 0 : 1]}`;
+const AG = (() => {
+  const H = 72; let qui = oggi(), di = qui, sm = false, filtro = '', penna = null, G = [], lista = [], righe = [], celle = {}, chiave = '', molto = 0, leggo = 0, fermo = 0, raf = 0;
+  const cal = () => $('cal'), li = () => $('li'), largo = matchMedia('(min-width:820px)'), quieto = matchMedia('(prefers-reduced-motion:reduce)');
+  const base = k => leggi(turno(k)).base, bozza = k => penna?.fatti.findLast(x => x.k === k)?.n ?? turno(k);
+  const va = k => { if (!filtro) return true; const p = leggi(turno(k)); return filtro === 'ST' ? p.st : p.base === filtro };
+  const sett = () => sm && !largo.matches, pagina = k => sett() ? lunedi(k) : k.slice(0, 7);
+  /* dal primo all'ultimo mese che contiene turni, e sempre il mese di oggi */
+  function periodo() {
+    const a = +oggi().slice(0, 4), m = Object.keys(C.mesi).filter(x => Math.abs(+x.slice(0, 4) - a) < 2 && Object.keys(C.mesi[x]).length).concat(oggi().slice(0, 7)).sort();
+    return giorni(m[0] + '-01', meseFine(m.at(-1) + '-01'));
+  }
+  const cella = k => { const n = bozza(k), p = leggi(n); return `<button class="c ${classe(n)} ${p.st ? 'const' : ''} ${va(k) ? '' : 'no'} ${k === oggi() ? 'og' : ''}" data-k="${k}" aria-label="${esc(cap(fmt(k, { weekday: 'long', day: 'numeric', month: 'long' })))}: ${esc(voce(n))}${nota(k) ? ', con nota' : ''}"><b>${+k.slice(8)}</b><small>${p.base ? esc(CORTI[p.base] || p.base.slice(0, 5)) : '–'}</small>${nota(k) ? '<i></i>' : ''}</button>` };
+  function serie() { const o = {}; let a = 0; for (let i = 1; i <= G.length; i++) if (i === G.length || base(G[i]) !== base(G[a])) { for (let j = a; j < i; j++) o[G[j]] = [j - a + 1, i - a, i]; a = i } return o }
+  const manca = d => d === 0 ? 'oggi' : d === 1 ? 'domani' : d === -1 ? 'ieri' : d > 0 ? `fra ${d} giorni` : `${-d} giorni fa`;
+  function riga(k, s) {
+    const n = turno(k), [q, tot, poi] = s[k], f = file?.diff?.[k], b2 = G[poi] && base(G[poi]);
+    const sotto = f ? 'Nel file: ' + voce(f.file).toLowerCase() : nota(k) || (!n ? '' : (tot > 1 ? `${q}º di ${tot}` : '') + (b2 ? (tot > 1 ? ', poi ' : 'poi ') + quanti(s[G[poi]][1], b2) : ''));
+    return `<button class="gio ${classe(n)}" data-k="${k}" tabindex="-1"><span class="r"><span class="d">${fmt(k, { weekday: 'short' })}<b>${+k.slice(8)}</b></span><span class="t"><b>${n ? testo(n) : 'Nessun turno'}</b><span>${esc(sotto)}</span></span><span class="q">${manca(dist(k))}</span></span></button>`;
+  }
+  function monta() {
+    $('app').innerHTML = `<div class="ca"><header><h1 id="tit"></h1><button id="agO" data-ag="oggi">Oggi</button><button class="tondo" data-ag="prima" aria-label="Indietro">${ic(I.sx)}</button><button class="tondo" data-ag="dopo" aria-label="Avanti">${ic(I.dx)}</button><button class="tondo" id="agP" data-ag="penna"></button></header>
+    <div class="nomi" aria-hidden="true">${giorni('2026-01-05', '2026-01-11').map(k => `<span>${fmt(k, { weekday: 'short' })}</span>`).join('')}</div><div id="cal"></div><button id="man">${ic('M5 15l7-7 7 7')}<span></span></button></div>
+    <div class="sotto"><div id="agA"></div><div id="conti" role="group" aria-label="Conteggi del mese, tocca per vedere solo quei giorni"></div><div id="li" tabindex="0" aria-label="Giorni"></div><section id="penna" hidden></section></div>`;
+    chiave = ''; filtro = ''; ascolta();
+  }
+  function calendario() {
+    const p = [...new Set(G.map(pagina))]; celle = {};
+    cal().innerHTML = p.map(x => { const g = sett() ? giorni(x, piu(x, 6)) : giorni(x + '-01', meseFine(x + '-01')); return `<div class="pg" data-p="${x}">${sett() ? '' : '<span></span>'.repeat((dt(g[0]).getDay() + 6) % 7)}${g.map(k => k < G[0] || k > G.at(-1) ? '<span></span>' : celle[k] = cella(k)).join('')}</div>` }).join('');
+    allinea(); segna();
+  }
+  const pagine = () => [...cal().children], quale = () => pagine().findIndex(e => e.dataset.p === pagina(qui));
+  function allinea() {
+    const p = quale(), c = cal(); if (p < 0) return; c.scrollTo({ left: pagine()[p].offsetLeft - pagine()[0].offsetLeft, behavior: 'instant' });
+    c.style.height = Math.ceil(pagine()[p].childElementCount / 7) * (largo.matches ? 64 : 44) + 8 + 'px';
+  }
+  const fondo = () => { const c = $('fondo'); if (c) c.style.height = Math.max(0, li().clientHeight - H) + 'px' };
+  function elenco() { const s = serie(); lista = G.filter(va); righe = lista.map(k => riga(k, s)); li().innerHTML = righe.join('') + '<div id="fondo"></div>'; fondo(); vai(qui, true) }
+  const posto = k => { const j = lista.findIndex(x => x >= k); return j < 0 ? lista.length - 1 : j };
+  function vai(k, subito) { const j = posto(k); if (j < 0) return testata(); li().scrollTo({ top: j * H, behavior: subito || quieto.matches || Math.abs(j - li().scrollTop / H) > 14 ? 'instant' : 'smooth' }); if (subito) fuoco(true) }
+  /* il giorno in cima all'elenco è quello scelto: guida calendario, titolo e conteggi */
+  function fuoco(forza) {
+    if (!lista.length || penna || !li()) return; const k = lista[Math.max(0, Math.min(lista.length - 1, Math.round(li().scrollTop / H)))]; if (k === qui && !forza) return;
+    const p = pagina(qui), m = qui.slice(0, 7); sposta(k); if (pagina(k) !== p || forza) allinea(); if (k.slice(0, 7) !== m || forza) testata();
+  }
+  function sposta(k) { qui = S.giorno = k; segna(); clearTimeout(leggo); leggo = setTimeout(() => S.vista === 'oggi' && leggiQui(), 900) }
+  function segna() {
+    for (const e of $('app').querySelectorAll('.qui')) { e.classList.remove('qui'); e.removeAttribute('aria-current') }
+    for (const e of $('app').querySelectorAll(`[data-k="${qui}"]`)) { e.classList.add('qui'); e.setAttribute('aria-current', 'date') }
+    $('agO').style.visibility = qui === oggi() ? 'hidden' : '';
+  }
+  function testata() {
+    $('tit').textContent = cap(fmt(qui, { month: 'long' })) + (qui.slice(0, 4) === oggi().slice(0, 4) ? '' : ' ’' + qui.slice(2, 4));
+    const c = conti(giorni(mese1(qui), meseFine(qui))), x = $('conti').scrollLeft, n = Object.keys(c.b).sort((a, b) => (BASI.indexOf(a) + 99) % 99 - (BASI.indexOf(b) + 99) % 99); if (filtro && filtro !== 'ST' && !c.b[filtro]) n.push(filtro);
+    const f = (v, q, t, k) => `<button class="${k}" data-f="${esc(v)}" aria-pressed="${filtro === v}"><b>${q}</b>${esc(t)}</button>`;
+    $('conti').innerHTML = n.map(b => f(b, c.b[b] || 0, quanti(c.b[b] || 0, b).replace(/^\d+ /, ''), classe(b))).join('') + (c.st || filtro === 'ST' ? f('ST', c.st, c.st === 1 ? 'straordinario' : 'straordinari', 'V') : ''); $('conti').scrollLeft = x;
+    const h = penna ? '' : avvisi(); if ($('agA').innerHTML !== h && $('agA').dataset.h !== h) { $('agA').innerHTML = h; $('agA').dataset.h = h }
+  }
+  function tutto() { chiave = ''; aggiorna() }
+  /* ridisegna solo ciò che è cambiato, così un aggiornamento non interrompe lo scorrimento */
+  function aggiorna() {
+    const t = oggi(); if (di !== t) { if (qui === di) qui = t; di = t; chiave = '' }
+    G = periodo(); if (qui < G[0] || qui > G.at(-1)) qui = t; const c = [G[0], G.at(-1), filtro, t, sett(), !!penna].join();
+    if (c !== chiave) { chiave = c; calendario(); if (penna) testata(); else elenco(); return maniglia() }
+    const s = serie(), l = G.filter(va); let tocca = false;
+    for (const k of G) { const h = cella(k); if (h !== celle[k]) { celle[k] = h; cal().querySelector(`[data-k="${k}"]`).outerHTML = h; tocca = true } }
+    if (!penna) { if (l.join() !== lista.join()) elenco(); else l.forEach((k, j) => { const h = riga(k, s); if (h !== righe[j]) { righe[j] = h; li().children[j].outerHTML = h; tocca = true } }) }
+    if (tocca) segna(); testata();
+  }
+  const maniglia = () => { $('app').classList.toggle('sm', sm); $('man').lastElementChild.textContent = sm ? 'Mostra il mese' : 'Solo la settimana' };
+  const vista = v => { if (v !== sm) { sm = v; chiave = ''; aggiorna() } };
+  function aPagina(n) {
+    const e = pagine()[n]; if (!e) return; const g = [...e.querySelectorAll('[data-k]')].map(x => x.dataset.k), ok = g.filter(va); let k = sett() ? g.find(x => dt(x).getDay() === dt(qui).getDay()) || g[0] : g.includes(oggi()) ? oggi() : g[0];
+    if (filtro) { if (ok.length) k = ok.includes(k) ? k : ok[0]; else { filtro = ''; qui = k; return tutto() } }
+    if (penna) { sposta(k); allinea(); testata() } else vai(k, true);
+  }
+  function mostra(k) { if (penna) { const m = pagina(qui); sposta(k); if (pagina(k) !== m) allinea(); testata() } else if (!va(k)) { filtro = ''; qui = k; tutto() } else vai(k) }
+
+  /* più giorni insieme: si sceglie il turno, si toccano i giorni, si salva tutto alla fine */
+  function pannello() {
+    const n = penna ? new Set(penna.fatti.map(x => x.k)).size : 0; $('penna').hidden = !penna; $('conti').hidden = li().hidden = !!penna;
+    $('agP').innerHTML = ic(penna ? I.x : 'M4 20l1-5L16 4l4 4L9 19zM14 6l4 4'); $('agP').setAttribute('aria-label', penna ? 'Esci senza salvare' : 'Inserisci più turni');
+    $('penna').innerHTML = !penna ? '' : `<p class="soft">${n ? n === 1 ? '1 giorno da salvare.' : n + ' giorni da salvare.' : 'Scegli il turno, poi tocca i giorni sul calendario.'}</p><div class="scelte">${BASI.map(b => `<button class="${classe(b)}" data-pb="${b}" aria-pressed="${penna.b === b}">${b === 'Pomeriggio' ? 'Pome' : b}</button>`).join('')}</div>
+    ${ORARI.test(penna.b) ? `<div class="modo">${[['n', 'Normale'], ['s', 'Straord.'], ['x', '+ ST'], ['c', '+ chiam.']].map(([m, t]) => `<button data-pm="${m}" aria-pressed="${penna.m === m}">${t}</button>`).join('')}</div>` : ''}
+    <div class="fine"><button data-ag="indietro" ${n ? '' : 'disabled'}>Annulla ultimo</button><button class="main" data-ag="salva" ${n ? '' : 'disabled'}>Salva</button></div><p class="soft">Vanno nel calendario, non nel file. Se poi cambi quei giorni nel file, vale il file.</p><button data-fa="colori">Colori dei turni</button>`;
+  }
+  function modo(p) { penna = p; filtro = ''; if (p) sm = false; pannello(); tutto() }
+  const FAI = {
+    oggi: () => mostra(oggi()), prima: () => aPagina(quale() - 1), dopo: () => aPagina(quale() + 1),
+    penna: () => { if (!penna) return modo({ b: 'Mattino', m: 'n', fatti: [] }); const era = penna; modo(null); if (era.fatti.length) avvisa('Modifiche scartate', () => S.vista === 'oggi' && modo(era)) },
+    indietro: () => { const x = penna.fatti.pop(); if (x) mostra(x.k); aggiorna(); pannello() },
+    async salva() {
+      const l = [...new Map(penna.fatti.map(x => [x.k, x.n]))].filter(([k, n]) => norma(turno(k)) !== norma(n)).map(([k, n]) => [k, n, turno(k)]); modo(null); if (!l.length) return avvisa('Nessun giorno da cambiare');
+      avvisa(l.length === 1 ? 'Salvo 1 giorno…' : `Salvo ${l.length} giorni…`); for (const [k, n] of l) scrivi(k, n, null); await coda;
+      const ok = l.filter(([k, n]) => norma(turno(k)) === norma(n)), no = l.length - ok.length;
+      avvisa(no ? `${ok.length} salvati, ${no} no. Riprova con quelli rimasti.` : ok.length === 1 ? '1 giorno salvato' : `${ok.length} giorni salvati`, ok.length ? () => ok.forEach(([k, , era]) => scrivi(k, era, null)) : null);
+    }
+  };
+  function ascolta() {
+    let y0 = null, mosso = false; const c = cal(), l = li(), m = $('man');
+    l.addEventListener('scroll', () => { molto = Date.now(); raf ||= requestAnimationFrame(() => { raf = 0; fuoco() }) }, { passive: true });
+    c.addEventListener('scroll', () => { clearTimeout(fermo); fermo = setTimeout(() => { if (!c.isConnected) return; const n = Math.round(c.scrollLeft / c.clientWidth); if (n !== quale()) aPagina(n) }, 110) }, { passive: true });
+    c.onclick = e => { const k = e.target.closest('.c')?.dataset.k; if (!k) return; if (!penna) return k === qui && va(k) ? apri(k) : mostra(k); if (evento(k)?.b) return avvisa('Questo evento dura più giorni o si ripete: modificalo in Google Calendar.'); const n = componi(penna.b, penna.m); if (norma(bozza(k)) !== norma(n)) penna.fatti.push({ k, n }); sposta(k); aggiorna(); pannello() };
+    l.onclick = e => { const k = e.target.closest('.gio')?.dataset.k; if (k) k === qui ? apri(k) : vai(k) };
+    l.onkeydown = e => { const d = { ArrowDown: 1, ArrowUp: -1 }[e.key]; if (d) { e.preventDefault(); const k = lista[posto(qui) + d]; if (k) vai(k) } else if (e.key === 'Enter' && e.target === l) apri(qui) };
+    $('conti').onclick = e => { const b = e.target.closest('button'); if (!b) return; filtro = filtro === b.dataset.f ? '' : b.dataset.f; const f = giorni(mese1(qui), meseFine(qui)).filter(va); if (!va(qui)) qui = f.find(k => k >= qui) || f[0] || qui; tutto() };
+    $('penna').addEventListener('click', e => { const b = e.target.closest('[data-pb],[data-pm]'); if (!b) return; if (b.dataset.pb) { penna.b = b.dataset.pb; if (!ORARI.test(penna.b)) penna.m = 'n' } else penna.m = b.dataset.pm; pannello() });
+    m.onpointerdown = e => { y0 = e.clientY; mosso = false; m.setPointerCapture(e.pointerId) }; m.onpointermove = e => { if (y0 !== null && Math.abs(e.clientY - y0) > 18) { mosso = true; const su = e.clientY < y0; y0 = null; vista(su) } }; m.onpointerup = m.onpointercancel = () => y0 = null; m.onclick = () => { if (mosso) mosso = false; else vista(!sm) };
+    new ResizeObserver(() => { if (penna || !l.isConnected) return; fondo(); const t = posto(qui) * H; if (Date.now() - molto > 200 && Math.abs(l.scrollTop - t) < H) l.scrollTo({ top: t, behavior: 'instant' }) }).observe(l);
+    let w = 0; new ResizeObserver(() => { if (c.isConnected && c.clientWidth !== w) { w = c.clientWidth; allinea() } }).observe(c);
+  }
+  document.addEventListener('click', e => { const b = e.target.closest('[data-ag]'); if (b) FAI[b.dataset.ag]() });
+  largo.addEventListener('change', () => S.vista === 'oggi' && cal() && aggiorna());
+  return { disegna() { if (!cal()) { monta(); pannello() } aggiorna() }, vai(k) { filtro = ''; qui = k; if (S.vista === 'oggi' && cal()) tutto() }, oggi: () => FAI.oggi() };
+})();
+function pallino() { const e = $('stato'); if (e && S.vista === 'file') e.textContent = statoFile() }
 function disegna() {
-  S.di = oggi(); const f = document.activeElement?.closest?.('#app [data-fa]'), sig = f && JSON.stringify(f.dataset), y = scrollY, mai = !Object.keys(C.letto).length;
+  S.di = oggi(); const f = document.activeElement?.closest?.('#app [data-fa]'), sig = f && JSON.stringify(f.dataset), y = scrollY, mai = !Object.keys(C.letto).length, ag = S.vista === 'oggi' && Ponte.collegata() && !(mai && (S.avvio || S.errore));
+  document.body.classList.toggle('ag', ag);
   if (!Ponte.collegata() || (mai && S.errore)) { $('tab').innerHTML = ''; if ($('app').querySelector('#codice')) return; $('app').innerHTML = testa('I miei turni', 'Collega l’app') + `<section class="card pila" style="max-width:560px"><p>${esc(Ponte.perche(S.errore || { code: 'scollegata' }))}</p><div class="riga">${Ponte.collegata() ? '<button class="main" data-fa="riprova">Riprova</button>' : '<button class="main" data-fa="incolla">Incolla il link</button>'}</div><label for="codice">Link di collegamento<input id="codice" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Incolla qui il link"></label><div class="riga"><button data-fa="link">Collega</button><a href="collega.html" style="color:inherit">Apri la guida dal Mac</a></div></section>`; return }
-  $('app').innerHTML = mai && S.avvio ? testa('I miei turni', 'Carico i turni…') : V[S.vista]();
+  if (ag) AG.disegna(); else $('app').innerHTML = mai && S.avvio ? testa('I miei turni', 'Carico i turni…') : V[S.vista]();
   const punto = Object.keys(file?.diff || {}).length || S.vecchio || (file?.novita?.[0]?.q || 0) > visto; if (S.vista === 'file' && file?.novita?.[0]) { visto = file.novita[0].q; L.set('visto', visto) }
   $('tab').innerHTML = [['oggi', 'Agenda'], ['mese', 'Mese'], ['anno', 'Anno'], ['file', 'File']].map(([v, t]) => `<button data-fa="vista" data-v="${v}" ${S.vista === v ? 'aria-current="page"' : ''}>${ic(I[v])}${v === 'file' && punto && S.vista !== 'file' ? '<span class="punto"></span>' : ''}<span>${t}</span></button>`).join('');
-  if (sig) [...document.querySelectorAll('#app [data-fa]')].find(e => JSON.stringify(e.dataset) === sig)?.focus({ preventScroll: true }); scrollTo(0, y);
+  if (sig) [...document.querySelectorAll('#app [data-fa]')].find(e => JSON.stringify(e.dataset) === sig)?.focus({ preventScroll: true }); if (!ag) scrollTo(0, y);
 }
 const vai = v => { S.vista = v; S.filtro = ''; L.set('vista', { vista: v }); disegna(); scrollTo(0, 0) };
 function muovi(n) { S.giorno = mesePiu(S.giorno, n); disegna(); const m = $('app'); m.classList.remove('entra-d', 'entra-s'); void m.offsetWidth; m.classList.add(n > 0 ? 'entra-d' : 'entra-s'); leggiQui() }
@@ -248,9 +356,8 @@ async function immagine() {
 let tm; function avvisa(t, annulla) { const e = $('toast'); e.textContent = t; if (annulla) { const b = document.createElement('button'); b.textContent = 'Annulla'; b.onclick = () => { e.hidden = true; annulla() }; e.append(b) } e.hidden = false; clearTimeout(tm); tm = setTimeout(() => e.hidden = true, annulla ? 8000 : 4500) }
 const collega = s => { if (!Ponte.link(s)) return avvisa('Questo link non è completo. Copialo di nuovo dalla guida.'); location.reload() };
 const FA = {
-  vista: d => vai(d.v), giorno: d => apri(d.k), vai: d => { S.giorno = d.k; vai('mese') }, apri: d => { S.giorno = d.k; const f = S.filtro; vai('mese'); S.filtro = f; disegna() },
+  vista: d => { if (d.v === 'oggi' && S.vista === 'oggi') AG.oggi(); else vai(d.v) }, giorno: d => apri(d.k), vai: d => { AG.vai(d.k); vai('oggi') }, apri: d => { S.giorno = d.k; const f = S.filtro; vai('mese'); S.filtro = f; disegna() },
   colori: () => { D = null; foglioColori(); $('dlg').showModal(); $('dlg').scrollTop = 0 }, tipo: d => { tipoC = d.b; foglioColori() }, colore: d => { colora(tipoC, d.h); foglioColori() }, partenza: () => { const era = colori(); if (!Object.keys(era).length) return avvisa('I colori sono già quelli di partenza.'); colora(); foglioColori() },
-  passate: () => { S.passate++; disegna() }, future: () => { S.future += 4; disegna() }, daoggi: () => { S.passate = 0; disegna(); scrollTo(0, 0) },
   mese: d => muovi(+d.n), questo: () => { S.giorno = oggi(); disegna() }, anno: d => { S.giorno = `${+S.giorno.slice(0, 4) + +d.n}-01-01`; disegna(); aggiorna() },
   filtro: d => { S.filtro = S.filtro === d.f ? '' : d.f; disegna() }, immagine,
   aggiorna: async () => { avvisa('Controllo il file e il calendario…'); if (gira) await gira; await aggiorna(true); avvisa(S.errore ? Ponte.perche(S.errore) : 'Tutto aggiornato') }, riprova: () => { S.vecchio = false; aggiorna(true) },
