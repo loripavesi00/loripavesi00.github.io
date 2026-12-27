@@ -17,6 +17,8 @@ async function salva(nome, dati) { // 65 byte chiave usa e getta, 12 byte iv, te
   const t = JSON.stringify(dati), iv = w.getRandomValues(new Uint8Array(12)), testo = new TextEncoder().encode(t.padEnd(Math.ceil(t.length / 16384) * 16384));
   fs.writeFileSync(path.join(dir, nome + '.bin'), Buffer.concat([mio, iv, Buffer.from(await w.subtle.encrypt({ name: 'AES-GCM', iv }, k, testo))]));
 }
+// Codice con cui l'app avvia l'azione "analizza": può solo gestire le azioni di questo repo, e qui viene cifrato come il resto
+const APP = (process.env.APP_KEY || '').trim(); if (APP) await salva('app', { k: APP }); else fs.rmSync(path.join(dir, 'app.bin'), { force: true });
 const errore = c => Object.assign(new Error(c), { c });
 const ATTESA = +(process.env.ATTESA || 20000);
 async function chiama(url, opt) { // se Garmin è occupato o non risponde riprova altre due volte

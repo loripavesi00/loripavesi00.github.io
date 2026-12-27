@@ -1,0 +1,27 @@
+name: Analizza attività
+on:
+  workflow_dispatch:
+    inputs:
+      attivita:
+        description: Numero dell'attività su Intervals
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency: analizza-${{ inputs.attivita }}
+jobs:
+  analizza:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Installa Claude
+        run: npm install -g --no-audit --no-fund @anthropic-ai/claude-code@2.1.358
+      - name: Leggi la seduta, scrivi l'analisi e mettila su Intervals
+        env:
+          ATTIVITA: ${{ inputs.attivita }}
+          INTERVALS_KEY: ${{ secrets.INTERVALS_KEY }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: node .github/analizza.mjs

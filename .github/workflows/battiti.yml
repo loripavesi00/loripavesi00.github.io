@@ -19,4 +19,5 @@ jobs:
         if: env.PRONTO == 'true'
         env:
           GARMIN_KEY: ${{ secrets.GARMIN_KEY }}
+          APP_KEY: ${{ secrets.APP_KEY }}
         run: bash .github/battiti.sh
