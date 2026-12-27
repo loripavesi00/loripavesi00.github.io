@@ -229,6 +229,8 @@ function righeDi(n, st) {
   return { base: base, st: riga, minuti: conSt ? intero(st[1]) : 0, lavoro: !s &amp;&amp; [&#x27;MATTINO&#x27;, &#x27;POMERIGGIO&#x27;, &#x27;NOTTE&#x27;, &#x27;GIORNATA&#x27;].indexOf(base) &gt;= 0,
     nome: s ? STRAORD[riga] : TURNI[base] + (conSt ? &#x27; + straord.&#x27; + (riga === &#x27;ST GIORNATA&#x27; ? &#x27;&#x27; : &#x27; + chiamata&#x27;) : &#x27;&#x27;) };
 }
+/* I minuti che hanno senso con quel turno: tutti se si lavora, solo entrata anticipata e uscita posticipata in straordinario, nessuno negli altri. */
+const minutiDi = (t, min) =&gt; { const o = {}; Object.values(MINUTI).forEach(k =&gt; { if (min &amp;&amp; min[k] &amp;&amp; (t.lavoro || t.st &amp;&amp; (k === &#x27;pre&#x27; || k === &#x27;dopo&#x27;))) o[k] = min[k]; }); return o; };
 /* Cambia solo le celle dei giorni indicati. Restituisce i testi modificati, dopo averli riletti e confrontati con l&#x27;originale. */
 function modificaExcel(prendi, anno, cambi) {
   const nuovi = {}, testo = n =&gt; nuovi[n] || prendi(n), attr = (s, n) =&gt; { const m = new RegExp(&#x27; &#x27; + n + &#x27;=&quot;([^&quot;]+)&quot;&#x27;).exec(s); return m ? m[1] : &#x27;&#x27;; }, fogli = {}, rel = {}; let senzaCatena = false;
@@ -252,7 +254,7 @@ function modificaExcel(prendi, anno, cambi) {
       if (/fermata/.test(norma(prima.giorni[g]))) throw new Error(&#x27;il &#x27; + g + &#x27; ha uno straordinario di fermata: cambialo nel file&#x27;);
       const t = righeDi(c.n, c.st); Object.keys(TURNI).filter(v =&gt; v !== &#x27;RIPOSO&#x27;).forEach(v =&gt; metti(v, v === t.base ? 8 : 0)); Object.keys(LETTERE).forEach(v =&gt; metti(v, v === t.st ? t.minuti : 0));
       esito(&#x27;RIPOSO&#x27;, t.base === &#x27;RIPOSO&#x27; ? &#x27;X&#x27; : &#x27;&#x27;); esito(&#x27;CHIAMATA&#x27;, t.st &amp;&amp; t.st !== &#x27;ST GIORNATA&#x27; ? &#x27;•&#x27; : &#x27;&#x27;);
-      attesi[g][0] = t.nome; delete min.st; if (t.st) min.st = [LETTERE[t.st], t.minuti]; if (!t.lavoro) c.min = {};
+      attesi[g][0] = t.nome; delete min.st; if (t.st) min.st = [LETTERE[t.st], t.minuti]; if (!t.lavoro) c.min = minutiDi(t, c.min || min);
     }
     if (c.min) for (const v in MINUTI) { const q = intero(c.min[MINUTI[v]]); metti(v, q); if (q) min[MINUTI[v]] = q; else delete min[MINUTI[v]]; }
     if (c.ex !== undefined) { const q = euro(c.ex); metti(&#x27;MENSA EXTRA&#x27;, q); if (q) min.ex = q; else delete min.ex; }
@@ -326,7 +328,7 @@ function metti(q) {
     const min = c.min || prima.min; if (min) { o.min = {}; for (const v in MINUTI) { const n = intero(min[MINUTI[v]]); if (n) o.min[MINUTI[v]] = n; } }
     const me = c.mensa === undefined ? prima.mensa : !!c.mensa, ex = c.ex === undefined ? prima.ex : euro(c.ex); if (me !== undefined) o.mensa = me; if (ex !== undefined) o.ex = ex;
     /* se il giorno torna com&#x27;è già nel file, non c&#x27;è niente da scrivere */
-    const e = JSON.parse(o.era), t = o.n ? righeDi(o.n, o.st) : null, mm = t &amp;&amp; !t.lavoro ? {} : o.min;
+    const e = JSON.parse(o.era), t = o.n ? righeDi(o.n, o.st) : null, era = {}; Object.values(MINUTI).forEach((k, i) =&gt; { era[k] = e[i + 4]; }); const mm = t &amp;&amp; !t.lavoro ? minutiDi(t, o.min || era) : o.min;
     const poi = JSON.stringify([t ? norma(t.nome) : e[0], t ? t.st ? [LETTERE[t.st], t.minuti] : 0 : e[1], o.mensa === undefined ? e[2] : o.mensa ? 0 : 1, o.ex === undefined ? e[3] : o.ex].concat(Object.values(MINUTI).map((k, i) =&gt; mm ? mm[k] || 0 : e[i + 4])));
     l.push([g, poi === o.era ? null : o]);
   });
@@ -369,7 +371,7 @@ function allinea() { if (sincronizza() &amp;&amp; Object.keys(inAttesa()).length
 function orariLetti() { const p = memoria().getProperties(), o = {}; for (const k in p) if (/^orari:\d{4}$/.test(k)) Object.assign(o, JSON.parse(p[k])); return o; }
 
 function stato(rev) {
-  const p = memoria(), r = p.getProperty(&#x27;file:rev&#x27;) || &#x27;&#x27;, v = Number(p.getProperty(&#x27;file:v&#x27;) || 0), base = { rev: r, salvato: v, auto: !!p.getProperty(&#x27;file:auto&#x27;), mancano: Number(p.getProperty(&#x27;file:mancano&#x27;) || 0), scrive: !!p.getProperty(&#x27;file:scrive&#x27;) };
+  const p = memoria(), r = p.getProperty(&#x27;file:rev&#x27;) || &#x27;&#x27;, v = Number(p.getProperty(&#x27;file:v&#x27;) || 0), base = { rev: r, salvato: v, auto: !!p.getProperty(&#x27;file:auto&#x27;), mancano: Number(p.getProperty(&#x27;file:mancano&#x27;) || 0), scrive: p.getProperty(&#x27;file:scrive&#x27;) ? 2 : 0 };
   if (!v &amp;&amp; !p.getProperty(&#x27;file:mancano&#x27;)) return Object.assign(base, { manca: true, giorni: {}, novita: [], diff: {}, orari: {} });
   if (rev &amp;&amp; rev === r) return Object.assign(base, { uguale: true });
   return Object.assign(base, { giorni: giorniLetti(), novita: leggiJ(&#x27;file:novita&#x27;, []), diff: leggiJ(&#x27;file:diff&#x27;, {}), vuoti: leggiJ(&#x27;file:vuoti&#x27;, []), orari: orariLetti(), attesa: Object.entries(inAttesa()).reduce((o, x) =&gt; { const c = JSON.parse(x[1]); delete c.era; o[x[0]] = c; return o; }, {}), attesaPerche: leggiJ(&#x27;attesa-perche&#x27;, {}), scartati: leggiJ(&#x27;file:scartati&#x27;, []), orariErrore: Object.entries(p.getProperties()).filter(x =&gt; /^file:errore:/.test(x[0]) &amp;&amp; x[1]).map(x =&gt; x[1]).join(&#x27;. &#x27;) });

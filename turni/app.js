@@ -10,7 +10,7 @@ const ora = t => new Date(t).toLocaleTimeString('it-IT', { hour: '2-digit', minu
 const quando = t => { const d = dist(key(new Date(t))); return (d === 0 ? 'oggi' : d === -1 ? 'ieri' : 'il ' + new Date(t).toLocaleDateString('it-IT', { day: 'numeric', month: 'long' })) + ' alle ' + ora(t) };
 
 /* ---------- nomi dei turni, letti come fa il widget ---------- */
-const BASI = ['Mattino', 'Pomeriggio', 'Notte', 'Riposo', 'Ferie', 'Permesso', 'Malattia', 'Giornata'];
+const BASI = ['Mattino', 'Pomeriggio', 'Notte', 'Riposo', 'Ferie', 'Permesso', 'Malattia', 'Giornata'], BASI_ST = ['Mattino', 'Pomeriggio', 'Notte', 'Giornata'];
 const norma = s => String(s || '').trim().toLowerCase().replace(/^mattina\b/, 'mattino');
 const ORARI = /^(mattino|pomeriggio|notte|giornata|fermata)$/i, LIBERO = /^(riposo|ferie|permesso)$/i;
 function leggi(nome) {
@@ -42,6 +42,8 @@ const VOCI = [['rit', 'Ritardo'], ['post', 'Entrata posticipata'], ['ant', 'Usci
 const mensaDi = k => { const a = file?.attesa?.[k] || {}, o = file?.orari?.[k] || {}; return { mensa: a.mensa ?? !o.mno, ex: a.ex ?? (o.ex || 0) } }, colMensa = n => { const p = leggi(n); return p.puro || LAVORO.test(p.base) };
 const euro = v => v ? String(v).replace('.', ',') : '', daEuro = t => Math.round(+String(t || 0).replace(',', '.') * 100) / 100;
 const conMinuti = n => { const p = leggi(n); return LAVORO.test(p.base) && !p.puro }, soloVoci = o => Object.fromEntries(VOCI.filter(([c]) => o?.[c] > 0).map(([c]) => [c, o[c]]));
+/* nei giorni di straordinario valgono solo entrata anticipata e uscita posticipata; serve lo script che le sa scrivere (scrive: 2) */
+const vociPer = n => conMinuti(n) ? VOCI : leggi(n).puro && file?.scrive > 1 ? VOCI.filter(([c]) => c === 'pre' || c === 'dopo') : [], minutiPer = (n, o) => Object.fromEntries(vociPer(n).filter(([c]) => o?.[c] > 0).map(([c]) => [c, o[c]]));
 const nomeFile = k => 'Presenze ' + k.slice(0, 4);
 /* [minuti, che cosa]: ogni voce è una riga del file, niente è dedotto */
 const vociExtra = k => { const o = minuti(k), l = []; if (o.rit) l.push([dura(o.rit, 1), 'ritardo']); if (o.post) l.push([dura(o.post, 1), 'entrata posticipata']); if (o.ant) l.push([dura(o.ant, 1), 'uscita anticipata']); if (o.pre) l.push(['ST ' + dura(o.pre, 1), 'entrata anticipata']); if (o.dopo) l.push(['ST ' + dura(o.dopo, 1), 'uscita posticipata']); return l };
@@ -328,8 +330,8 @@ const AG = (() => {
   function pannello() {
     const n = penna ? new Set(penna.fatti.map(x => x.k)).size : 0; $('penna').hidden = !penna; $('conti').hidden = li().hidden = !!penna;
     $('agP').innerHTML = ic(penna ? I.x : 'M4 20l1-5L16 4l4 4L9 19zM14 6l4 4'); $('agP').setAttribute('aria-label', penna ? 'Esci senza salvare' : 'Inserisci più turni');
-    $('penna').innerHTML = !penna ? '' : `<p class="soft">${n ? n === 1 ? '1 giorno da salvare.' : n + ' giorni da salvare.' : 'Scegli il turno, poi tocca i giorni sul calendario.'}</p><div class="scelte">${BASI.map(b => `<button class="${classe(b)}" data-pb="${b}" aria-pressed="${penna.b === b}">${b === 'Pomeriggio' ? 'Pome' : b}</button>`).join('')}</div>
-    ${ORARI.test(penna.b) ? `<div class="modo">${(file?.scrive ? [['n', 'Normale'], ['s', 'Straordinario']] : [['n', 'Normale'], ['s', 'Straord.'], ['x', '+ ST'], ['c', '+ chiam.']]).map(([m, t]) => `<button data-pm="${m}" aria-pressed="${penna.m === m}">${t}</button>`).join('')}</div>` : ''}${file?.scrive && penna.m === 's' ? `<ul class="minuti"><li><label for="pst">Minuti di straordinario</label><input id="pst" inputmode="numeric" maxlength="3" value="${penna.st}"></li></ul>` : ''}
+    $('penna').innerHTML = !penna ? '' : `<p class="soft">${n ? n === 1 ? '1 giorno da salvare.' : n + ' giorni da salvare.' : 'Scegli il turno, poi tocca i giorni sul calendario.'}</p><div class="scelte">${(penna.m === 's' ? BASI_ST : BASI).map(b => `<button class="${classe(b)}" data-pb="${b}" aria-pressed="${penna.b === b}">${b === 'Pomeriggio' ? 'Pome' : b}</button>`).join('')}</div>
+    ${ORARI.test(penna.b) ? `<div class="modo">${(file?.scrive ? [['n', 'Normale'], ['s', 'Straordinario']] : [['n', 'Normale'], ['s', 'Straord.'], ['x', '+ ST'], ['c', '+ chiam.']]).map(([m, t]) => `<button data-pm="${m}" aria-pressed="${penna.m === m}">${t}</button>`).join('')}</div>` : ''}${file?.scrive && penna.m === 's' ? `<ul class="minuti campi"><li><label for="pst">Minuti di straordinario</label><span class="val"><input id="pst" inputmode="numeric" maxlength="3" value="${penna.st}"><i>min</i></span></li></ul>` : ''}
     <div class="fine"><button data-ag="indietro" ${n ? '' : 'disabled'}>Annulla ultimo</button><button class="main" data-ag="salva" ${n ? '' : 'disabled'}>Salva</button></div><p class="soft">${file?.scrive ? 'Vanno nel calendario e nel file Presenze.' : 'Vanno nel calendario, non nel file. Se poi cambi quei giorni nel file, vale il file.'}</p><button data-fa="colori">Colori dei turni</button>`;
   }
   function modo(p) { penna = p; filtro = ''; if (p) sm = false; pannello(); tutto(); if (!p) scorri(vedo, true) }
@@ -340,7 +342,7 @@ const AG = (() => {
     indietro: () => { const x = penna.fatti.pop(); if (x) mostra(x.k); aggiorna(); pannello() },
     async salva() {
       if (file?.scrive) {
-        const l = [...new Map(penna.fatti.map(x => [x.k, x]))].map(([, x]) => ({ g: x.k, n: x.n, ...(x.st ? { st: x.st } : {}), min: conMinuti(x.n) ? soloVoci(minuti(x.k)) : {} })).filter(x => norma(turno(x.g)) !== norma(x.n) || x.st && x.st[1] !== minuti(x.g).st?.[1]);
+        const l = [...new Map(penna.fatti.map(x => [x.k, x]))].map(([, x]) => ({ g: x.k, n: x.n, ...(x.st ? { st: x.st } : {}), min: minutiPer(x.n, minuti(x.k)) })).filter(x => norma(turno(x.g)) !== norma(x.n) || x.st && x.st[1] !== minuti(x.g).st?.[1]);
         if (l.some(x => x.st && !(x.st[1] > 0 && x.st[1] <= 960))) return avvisa('Scrivi i minuti di straordinario, da 1 a 960.'); modo(null); return l.length ? (avvisa(l.length === 1 ? 'Salvo 1 giorno…' : `Salvo ${l.length} giorni…`), registra(l)) : avvisa('Nessun giorno da cambiare');
       }
       const l = [...new Map(penna.fatti.map(x => [x.k, x.n]))].filter(([k, n]) => norma(turno(k)) !== norma(n)).map(([k, n]) => [k, n, turno(k)]); modo(null); if (!l.length) return avvisa('Nessun giorno da cambiare');
@@ -393,12 +395,12 @@ const nelFileOra = k => JSON.stringify([delFile(k), file?.orari?.[k] || {}]);
 function apri(k) { const n = turno(k), o = file?.attesa?.[k] ? minuti(k) : file?.orari?.[k] || {}; D = { k, b: leggi(n).base, m: modoDi(n), n, nota: nota(k), tocco: false, scrive: nelFile(k) && leggi(n).base !== 'Fermata', st: o.st?.[1] || '', chi: o.st?.[0] || '', min: soloVoci(o), ...mensaDi(k), certo: false, visto: nelFileOra(k) }; D.ex = euro(D.ex); foglio(); if (!$('dlg').open) $('dlg').showModal() }
 const scelto = () => !D.tocco ? D.n : !D.b ? '' : componi(D.b, D.m) + (D.scrive && D.m === 'x' ? ' + chiamata' : '');
 /* turno e minuti così come andranno nel file */
-function daFile(n) { const p = leggi(n), o = { g: D.k, n, min: conMinuti(n) ? soloVoci(D.min) : {}, mensa: D.mensa, ex: daEuro(D.ex) }; if (p.st) o.st = [p.puro ? LET[p.base] : D.chi || dopoDi[p.base], +(D.st || (p.puro ? 480 : 0))]; return o }
-const campo = (id, t, v, x = '') => `<li><label for="${id}">${t}</label><span><input id="${id}" ${x} inputmode="numeric" maxlength="3" autocomplete="off" placeholder="0" value="${v || ''}"> min</span></li>`;
+function daFile(n) { const p = leggi(n), o = { g: D.k, n, min: minutiPer(n, D.min), mensa: D.mensa, ex: daEuro(D.ex) }; if (p.st) o.st = [p.puro ? LET[p.base] : D.chi || dopoDi[p.base], +(D.st || (p.puro ? 480 : 0))]; return o }
+const campo = (id, t, v, x = '') => `<li><label for="${id}">${t}</label><span class="val"><input id="${id}" ${x} inputmode="numeric" maxlength="3" autocomplete="off" placeholder="0" value="${v || ''}"><i>min</i></span></li>`;
 function campi(n) {
   const p = leggi(n), chi = D.chi || dopoDi[p.base];
-  const pasti = `<ul class="minuti campi"><li><span class="eti" id="eMe">Mensa ordinaria</span>${colMensa(n) ? `<button class="sw" role="switch" aria-checked="${D.mensa}" aria-labelledby="eMe" data-fa="mensa"></button>` : `<span>non prevista: ${esc(voce(n).toLowerCase())}</span>`}</li><li><label for="mex">Mensa extra</label><span><input id="mex" inputmode="decimal" maxlength="5" autocomplete="off" placeholder="0" value="${esc(D.ex)}"> €</span></li></ul>`;
-  return (p.st ? `${p.puro ? '' : `<div class="modo" role="group" aria-label="Quale straordinario">${[['M', 'ST mattino'], ['P', 'ST pome'], ['N', 'ST notte']].map(([c, t]) => `<button data-fa="chi" data-c="${c}" aria-pressed="${chi === c}">${t}</button>`).join('')}</div>`}<ul class="minuti campi">${campo('mst', 'Minuti di straordinario', D.st || (p.puro ? 480 : ''))}</ul>` : '') + pasti + (conMinuti(n) ? `<ul class="minuti campi">${VOCI.map(([c, t]) => campo('m-' + c, t, D.min[c], `data-min="${c}"`)).join('')}</ul>` : '');
+  const pasti = `<ul class="minuti campi"><li><span class="eti" id="eMe">Mensa ordinaria</span>${colMensa(n) ? `<button class="sw" role="switch" aria-checked="${D.mensa}" aria-labelledby="eMe" data-fa="mensa"></button>` : `<span class="no">non prevista: ${esc(voce(n).toLowerCase())}</span>`}</li><li><label for="mex">Mensa extra</label><span class="val"><input id="mex" inputmode="decimal" maxlength="5" autocomplete="off" placeholder="0" value="${esc(D.ex)}"><i>€</i></span></li></ul>`;
+  return (p.st ? `${p.puro ? '' : `<div class="modo" role="group" aria-label="Quale straordinario">${[['M', 'ST mattino'], ['P', 'ST pome'], ['N', 'ST notte']].map(([c, t]) => `<button data-fa="chi" data-c="${c}" aria-pressed="${chi === c}">${t}</button>`).join('')}</div>`}<ul class="minuti campi">${campo('mst', 'Minuti di straordinario', D.st || (p.puro ? 480 : ''))}</ul>` : '') + pasti + (vociPer(n).length ? `<ul class="minuti campi">${vociPer(n).map(([c, t]) => campo('m-' + c, t, D.min[c], `data-min="${c}"`)).join('')}</ul>` : '');
 }
 function foglio() {
   const { k } = D, n = scelto(), fe = delFile(k), p = leggi(n), blocco = evento(k)?.b;
@@ -406,8 +408,8 @@ function foglio() {
   <div class="turno ${classe(n)}">${n ? testo(n) : 'Nessun turno'}</div>
   ${D.scrive && !blocco ? '' : righeExtra(k)}
   ${fe && norma(fe) !== norma(n) ? `<div class="riga"><p class="soft" style="flex:1;font-size:15px">Nel file Presenze: ${esc(voce(fe).toLowerCase())}</p><button data-fa="dalfile">Usa il file</button></div>` : ''}
-  ${blocco ? '<p class="soft">Questo evento dura più giorni o si ripete: modificalo in Google Calendar.</p>' : `<div class="scelte">${BASI.map(b => `<button class="${classe(b)}" data-fa="base" data-b="${b}" aria-pressed="${p.base === b}">${b === 'Pomeriggio' ? 'Pome' : b}</button>`).join('')}</div>
-  ${ORARI.test(p.base) ? `<div class="modo">${(D.scrive ? [['n', 'Normale'], ['s', 'Straord.'], ['x', 'Turno + ST']] : [['n', 'Normale'], ['s', 'Straord.'], ['x', '+ ST'], ['c', '+ chiam.']]).map(([m, t]) => `<button data-fa="modo" data-m="${m}" aria-pressed="${(D.tocco ? D.m : modoDi(n)) === m}">${t}</button>`).join('')}</div>` : ''}${D.scrive ? campi(n) : ''}`}
+  ${blocco ? '<p class="soft">Questo evento dura più giorni o si ripete: modificalo in Google Calendar.</p>' : `<div class="scelte">${(p.puro ? BASI_ST : BASI).map(b => `<button class="${classe(b)}" data-fa="base" data-b="${b}" aria-pressed="${p.base === b}">${b === 'Pomeriggio' ? 'Pome' : b}</button>`).join('')}</div>
+  ${ORARI.test(p.base) ? `<div class="modo">${(D.scrive ? [['n', 'Normale'], ['s', 'Straordinario'], ...modoDi(D.n) === 'x' ? [['x', 'Turno + ST']] : []] : [['n', 'Normale'], ['s', 'Straord.'], ['x', '+ ST'], ['c', '+ chiam.']]).map(([m, t]) => `<button data-fa="modo" data-m="${m}" aria-pressed="${(D.tocco ? D.m : modoDi(n)) === m}">${t}</button>`).join('')}</div>` : ''}${D.scrive ? campi(n) : ''}`}
   <label for="nota">Nota<textarea id="nota" rows="2" maxlength="500" placeholder="Per esempio: cambio con un collega">${esc(D.nota)}</textarea></label>
   <p class="soft" style="font-size:15px">${D.scrive ? `Turno, minuti e mensa vanno anche nel file ${nomeFile(k)}.` : 'Le modifiche fatte qui vanno nel calendario, non nel file. Se poi cambi questo giorno nel file, vale il file.'}</p>
   <div class="fine">${D.n && !blocco && !D.scrive ? '<button data-fa="togli">Togli</button>' : ''}<button class="main" data-fa="salva">Salva</button></div></div>`;
