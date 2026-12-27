@@ -1,0 +1,420 @@
+/**
+ * Ponte tra l'app "I miei turni", il file Presenze e il tuo Google Calendar. Gira nel tuo account Google.
+ *
+ * A ogni salvataggio legge i file "Presenze 2026.xlsm", "Presenze 2027.xlsm" e così via, uno per anno, e porta nel calendario solo i giorni
+ * che sono cambiati. Dei fogli da 1 a 12 usa soltanto le righe dei turni e quelle di ritardi, entrate e uscite.
+ *
+ * Quando cambi un turno o dei minuti nell'app, li scrive nelle stesse celle che useresti tu, nel file dell'anno giusto. Prima di ogni
+ * scrittura mette una copia del file nella cartella "Copie Presenze (app turni)". Se il file è aperto in Excel aspetta che lo chiudi.
+ *
+ * L'indirizzo dell'app web (quello che finisce con /exec) è la chiave: chi ce l'ha può vedere e cambiare i turni, quindi non
+ * condividerlo. Per annullarlo, archivia il deployment e creane uno nuovo.
+ *
+ * Si aggiorna da solo: quando l'app è più nuova dello script, scarica la versione nuova dalla pagina dell'app su GitHub, la prova e
+ * da lì in poi usa quella. Se non funziona resta quella di prima, e al peggio quella incollata qui.
+ */
+const VERSIONE = 1, CASA = 'https://loripavesi00.github.io/turni/ponte.txt';
+
+/* Da eseguire una volta dall'editor: chiede i permessi, legge il file e accende il controllo automatico. */
+function prepara() { return adesso().prepara(); }
+function controlla() { return adesso().controlla(); }
+function doPost(e) {
+  let q = null; try { q = JSON.parse(e.postData.contents); } catch (x) { }
+  return q && q.tool === 'aggiorna' ? risposta(() => aggiornaScript(Number((q.input || {}).v))) : adesso().doPost(e);
+}
+const risposta = fai => { let out; try { out = { ok: true, payload: fai() }; } catch (err) { out = { code: 'tool_error', message: String(err && err.message || err) }; } return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON); };
+
+/* ---------- aggiornamento automatico ---------- */
+const QUI = { versione: VERSIONE, prepara: preparaQui, controlla: controllaQui, doPost: rispondiQui, prova: () => { stato(); cercaPresenze(); ['file', 'nel_file', 'list_events', 'db_all'].forEach(a => { if (!AZIONI[a]) throw new Error('manca ' + a); }); } };
+const monta = testo => new Function(testo + '\nreturn QUI;')(), codici = () => memoria();
+/* La versione da usare: quella scaricata se è più nuova di questa e si apre bene, altrimenti questa. */
+function adesso() {
+  try {
+    const p = codici().getProperties(); if (!(Number(p['codice:v']) > VERSIONE)) return QUI;
+    let t = ''; for (let i = 0; i < Number(p['codice:n']); i++) t += p['codice:' + i];
+    const m = monta(Utilities.ungzip(Utilities.newBlob(Utilities.base64Decode(t), 'application/x-gzip')).getDataAsString('UTF-8')); return m.versione > VERSIONE ? m : QUI;
+  } catch (e) { console.warn(e); return QUI; }
+}
+function aggiornaScript(v) {
+  const ora = adesso().versione; if (!(v > ora)) return { v: ora };
+  const chiave = LockService.getScriptLock(); if (!chiave.tryLock(20000)) throw new Error('lo script sta scrivendo nel file: riprovo dopo');
+  try {
+    const r = UrlFetchApp.fetch(CASA + '?v=' + v + '-' + Date.now(), { muteHttpExceptions: true }); if (r.getResponseCode() !== 200) throw new Error('la versione nuova non è ancora disponibile');
+    const testo = r.getContentText('UTF-8'), m = monta(testo); if (!(m.versione >= v)) throw new Error('la versione nuova non è ancora disponibile'); m.prova();
+    const t = Utilities.base64Encode(Utilities.gzip(Utilities.newBlob(testo, 'text/plain', 'ponte')).getBytes()), o = { 'codice:v': String(m.versione), 'codice:n': String(Math.ceil(t.length / 8000)) };
+    for (let i = 0; i * 8000 < t.length; i++) o['codice:' + i] = t.slice(i * 8000, (i + 1) * 8000);
+    codici().setProperties(o); return { v: adesso().versione };
+  } finally { chiave.releaseLock(); }
+}
+
+function preparaQui() {
+  ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'controlla').forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('controlla').timeBased().everyMinutes(5).create();
+  memoria().setProperty('file:auto', '1'); memoria().deleteProperty('file:formato');
+  try { provaScrittura(); originali(); memoria().setProperty('file:scrive', '1'); } catch (e) { memoria().deleteProperty('file:scrive'); Logger.log('Non posso ancora scrivere nei file: ' + (e && e.message || e)); }
+  const fine = Date.now() + 240000;
+  while (!sincronizza() && Date.now() < fine) Utilities.sleep(500);
+  rimettiMensa2027();
+  const s = stato();
+  Logger.log(s.manca ? 'Non trovo il file Presenze su questo Google Drive. Controlla di essere nell’account giusto.' : 'Tutto pronto. Turni letti: ' + Object.keys(s.giorni).length + '. ' + (s.orariErrore ? 'Ritardi, entrate e uscite non letti: ' + s.orariErrore : 'Giorni con ritardi, entrate o uscite diverse: ' + Object.values(s.orari).filter(o => Object.values(MINUTI).some(k => o[k])).length) + (s.scrive ? '. Le modifiche fatte nell’app vanno anche nel file.' : ''));
+}
+/* Una volta sola: rimette la mensa nei giorni del 2027 in cui mancava perché il file era una copia del 2026. Se il file è aperto, aspetta. */
+function rimettiMensa2027() {
+  const p = memoria(), o = orariLetti(); if (!p.getProperty('file:scrive') || p.getProperty('mensa2027') || !Object.keys(giorniLetti()).some(g => g.slice(0, 4) === '2027')) return;
+  const l = '01-24 01-25 02-18 04-18 05-12 06-02 06-03 08-04 08-05 08-06 08-09 08-22 09-13 09-14 09-22 10-05 10-25 11-06 11-15 12-08 12-13 12-14 12-19'.split(' ').map(g => '2027-' + g).filter(g => o[g] && o[g].mno);
+  if (l.length) metti({ giorni: l.map(g => ({ g: g, mensa: true })) }); p.setProperty('mensa2027', '1'); allinea();
+  const resta = l.filter(g => inAttesa()[g]).length; Logger.log('Mensa 2027: ' + (resta ? 'da rimettere in ' + resta + ' giorni, lo faccio appena il file non è aperto in Excel.' : 'rimessa in ' + l.length + ' giorni.'));
+}
+function controllaQui() { try { allinea(); } catch (e) { console.warn(e); } }
+
+function doGet() {
+  return HtmlService.createHtmlOutput('<div style="font:18px/1.5 -apple-system,system-ui,sans-serif;max-width:30em;margin:12vh auto;padding:0 24px;color:#1a1a1a"><h1>Lo script funziona</h1><p>Copia l’indirizzo di questa pagina, torna nella guida e incollalo nell’ultimo passo.</p></div>').setTitle('I miei turni');
+}
+
+function rispondiQui(e) {
+  let out;
+  try {
+    const q = JSON.parse(e.postData.contents);
+    if (!Object.prototype.hasOwnProperty.call(AZIONI, q.tool)) out = { code: 'bad_request' };
+    else out = { ok: true, payload: AZIONI[q.tool](q.input || {}) };
+  } catch (err) { out = { code: 'tool_error', message: String(err && err.message || err) }; }
+  return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
+}
+
+const SEGNO = '[Turni-Presenze]';
+const memoria = () => PropertiesService.getScriptProperties();
+const agenda = () => CalendarApp.getDefaultCalendar();
+const giorno = d => Utilities.formatDate(d, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+const data = s => { const x = String(s).slice(0, 10).split('-').map(Number); if (x.length !== 3 || x.some(isNaN)) throw new Error('data non valida'); return new Date(x[0], x[1] - 1, x[2], 12); };
+const mezzanotte = (s, piu) => { const d = data(s); d.setHours(0, 0, 0, 0); if (piu) d.setDate(d.getDate() + piu); return d; };
+const evento = id => { const e = agenda().getEventById(String(id) + '@google.com') || agenda().getEventById(String(id)); if (!e) throw new Error('evento non trovato'); if (e.isRecurringEvent()) throw new Error('evento ripetuto'); return e; };
+const norma = s => String(s || '').trim().toLowerCase().replace(/^mattina\b/, 'mattino');
+const diTurno = s => /^(straord\. |mattino|pomeriggio|notte|riposo|ferie|permesso|malattia|giornata|fermata)/.test(norma(s));
+function crea(nome, g) {
+  const e = agenda().createAllDayEvent(String(nome).slice(0, 100), data(g), { description: SEGNO });
+  e.removeAllReminders(); try { e.setTransparency(CalendarApp.EventTransparency.TRANSPARENT); } catch (x) { } return e;
+}
+
+/* ---------- file Presenze ---------- */
+/* "Presenze 2026.xlsm": un file per anno, il più recente se ce n'è più di uno. */
+function cercaPresenze() {
+  const o = {}, i = DriveApp.searchFiles('title contains "Presenze" and trashed = false and "me" in owners');
+  while (i.hasNext()) { const f = i.next(), m = /^Presenze (\d{4})\.xls[mx]$/i.exec(f.getName()); if (m && (!o[m[1]] || f.getLastUpdated() > o[m[1]].getLastUpdated())) o[m[1]] = f; }
+  return o;
+}
+/* Un mese intero di soli riposi è un mese non ancora compilato: si lascia stare e si segnala. */
+function senzaVuoti(o) {
+  const mesi = {}, vuoti = []; for (const g in o) (mesi[g.slice(0, 7)] = mesi[g.slice(0, 7)] || []).push(g);
+  for (const m in mesi) if (mesi[m].length > 27 && mesi[m].every(g => norma(o[g]) === 'riposo')) { vuoti.push(m); mesi[m].forEach(g => delete o[g]); }
+  return { giorni: o, vuoti: vuoti };
+}
+/* Riserva: Turni.csv, che il file Presenze scrive a ogni salvataggio. Contiene un anno solo e non ha i minuti. Vale l'ultima riga di ogni giorno. */
+function daCsv(anno) {
+  let f = null; const o = {}, i = DriveApp.searchFiles('title = "Turni.csv" and trashed = false and "me" in owners');
+  while (i.hasNext()) { const x = i.next(); if (!f || x.getLastUpdated() > f.getLastUpdated()) f = x; } if (!f) return null;
+  f.getBlob().getDataAsString('UTF-8').split(/\r?\n/).forEach(r => { const m = /^\s*(\d{4}-\d{2}-\d{2})\s*;\s*(.*?)\s*$/.exec(r); if (m && m[2] && m[1].slice(0, 4) === anno) o[m[1]] = m[2].slice(0, 60); });
+  return Object.keys(o).length ? { giorni: o } : null;
+}
+const leggiJ = (k, vuoto) => { const s = memoria().getProperty(k); return s ? JSON.parse(s) : vuoto; };
+function giorniLetti() { const p = memoria().getProperties(), o = {}; for (const k in p) if (/^file:\d{4}-\d{2}$/.test(k)) Object.assign(o, JSON.parse(p[k])); return o; }
+function salvaGiorni(giorni, mesi) {
+  const p = {}; mesi.forEach(m => p['file:' + m] = {});
+  for (const g in giorni) if (p['file:' + g.slice(0, 7)]) p['file:' + g.slice(0, 7)][g] = giorni[g];
+  for (const k in p) p[k] = JSON.stringify(p[k]);
+  memoria().setProperties(p);
+}
+const scatto = () => memoria().setProperty('file:rev', String(Date.now()));
+
+/* Porta nel calendario ciò che è cambiato nei file. Restituisce true quando non resta altro da fare. Ogni anno va per conto suo. */
+function sincronizza() {
+  const p = memoria(); if (p.getProperty('file:formato') !== '3') { Object.keys(p.getProperties()).filter(k => /^file:v:/.test(k)).forEach(k => p.deleteProperty(k)); p.setProperty('file:formato', '3'); }
+  const f = cercaPresenze(), v = a => String(f[a].getLastUpdated().getTime());
+  const daFare = () => Object.keys(f).sort().filter(a => p.getProperty('file:v:' + a) !== v(a) && !(Number(p.getProperty('file:riprova:' + a) || 0) > Date.now()));
+  if (!daFare().length) return true;
+  const chiave = LockService.getScriptLock(); if (!chiave.tryLock(500)) return false;
+  try {
+    for (const a of daFare()) {
+      const quando = v(a); let x, guasto = '';
+      try { x = leggiPresenze(f[a], Number(a)); } catch (e) { console.warn(e); guasto = 'Presenze ' + a + ': ' + String(e && e.message || e).slice(0, 140); x = daCsv(a); }
+      if ((p.getProperty('file:errore:' + a) || '') !== guasto) { p.setProperty('file:errore:' + a, guasto); scatto(); }
+      if (guasto) p.setProperty('file:riprova:' + a, String(Date.now() + 300000));
+      if (!x) continue;
+      if (x.minuti) { const t = JSON.stringify(x.minuti); if (p.getProperty('orari:' + a) !== t) { p.setProperty('orari:' + a, t); scatto(); } }
+      if (!applica(senzaVuoti(x.giorni), a, quando)) { p.deleteProperty('file:riprova:' + a); return false; }
+      if (!guasto) p.setProperty('file:v:' + a, quando);
+    }
+    return true;
+  } finally { chiave.releaseLock(); }
+}
+/* I turni di un anno. Gli altri anni non si toccano. */
+function applica(righe, anno, v) {
+  const nuovi = righe.giorni, letti = giorniLetti(), oggi = giorno(new Date());
+  /* Un file scritto a metà non cancella niente. */
+  let tolti = Object.keys(letti).filter(g => g.slice(0, 4) === anno && !nuovi[g] && righe.vuoti.indexOf(g.slice(0, 7)) < 0); if (tolti.length > 31) tolti = [];
+  const futuro = g => g >= oggi ? '0' + g : '1' + g;
+  const cambi = Object.keys(nuovi).filter(g => nuovi[g] !== letti[g]).concat(tolti).sort((a, b) => futuro(a) < futuro(b) ? -1 : 1);
+  let finito = true;
+  if (cambi.length) {
+    const ord = cambi.slice().sort(), qui = {}, mesi = {}, nov = leggiJ('file:novita', []), diff = leggiJ('file:diff', {}), limite = Date.now() + 20000;
+    agenda().getEvents(mezzanotte(ord[0]), mezzanotte(ord[ord.length - 1], 1)).forEach(e => {
+      if (!e.isAllDayEvent() || e.isRecurringEvent()) return;
+      const g = giorno(e.getAllDayStartDate()), segnato = e.getDescription().indexOf(SEGNO) >= 0;
+      if (!segnato && !diTurno(e.getTitle())) return; if (!qui[g] || segnato) qui[g] = e;
+    });
+    try {
+      for (const g of cambi) {
+        if (Date.now() > limite) { finito = false; break; }
+        const n = nuovi[g], prima = letti[g], e = qui[g], c = e ? e.getTitle() : '';
+        if (norma(c) !== norma(n)) {
+          if (!prima && c) { if (g >= oggi) diff[g] = { file: n, cal: c }; }
+          else {
+            if (n) { if (e) e.setTitle(n); else crea(n, g); } else if (norma(c) === norma(prima)) e.deleteEvent();
+            if (prima) nov.unshift({ g: g, da: c, a: n || '', q: Number(v) }); delete diff[g];
+          }
+        } else delete diff[g];
+        if (n) letti[g] = n; else delete letti[g]; mesi[g.slice(0, 7)] = 1;
+      }
+    } finally {
+      salvaGiorni(letti, Object.keys(mesi));
+      memoria().setProperties({ 'file:novita': JSON.stringify(nov.slice(0, 40)), 'file:diff': JSON.stringify(Object.keys(diff).sort().slice(0, 90).reduce((o, k) => (o[k] = diff[k], o), {})) });
+      scatto();
+    }
+    memoria().setProperty('file:mancano', String(finito ? 0 : cambi.length - cambi.filter(g => nuovi[g] === letti[g]).length));
+  }
+  if (finito) {
+    const era = leggiJ('file:vuoti', []), vuoti = era.filter(m => m.slice(0, 4) !== anno).concat(righe.vuoti).sort(), ultimo = String(Math.max(Number(v), Number(memoria().getProperty('file:v') || 0)));
+    if (cambi.length || String(era) !== String(vuoti) || memoria().getProperty('file:v') !== ultimo) { memoria().setProperties({ 'file:v': ultimo, 'file:vuoti': JSON.stringify(vuoti) }); scatto(); }
+  }
+  return finito;
+}
+
+/* ---------- lettura del file Excel ---------- */
+/* Le righe si riconoscono dal nome in colonna B. I nomi dei turni sono quelli che usa la macro del file per Turni.csv. */
+const TURNI = { 'MATTINO': 'Mattino', 'POMERIGGIO': 'Pomeriggio', 'NOTTE': 'Notte', 'RIPOSO': 'Riposo', 'FERIE': 'Ferie', 'PERMESSO C.O.': 'Permesso', 'GIORNATA': 'Giornata', 'MALATTIA': 'Malattia' };
+const STRAORD = { 'ST DIURNO M': 'Straord. mattino', 'ST DIURNO P': 'Straord. pomeriggio', 'ST NOTTURNO': 'Straord. notte', 'ST GIORNATA': 'Straord. giornata', 'ST FERMATA': 'Straord. fermata' };
+const LETTERE = { 'ST DIURNO M': 'M', 'ST DIURNO P': 'P', 'ST NOTTURNO': 'N', 'ST GIORNATA': 'G' };
+const MINUTI = { 'RITARDO (MIN)': 'rit', 'ENTRATA POST. (MIN)': 'post', 'USCITA ANT. (MIN)': 'ant', 'ENTRATA ANT. (MIN)': 'pre', 'USCITA POST. (MIN)': 'dopo' };
+/* Un file Excel è uno zip di testi: si aprono solo i fogli da 1 a 12. */
+const apriZip = f => Utilities.unzip(f.getBlob().setContentType('application/zip'));
+function daParti(l) { const parti = {}; l.forEach(b => { parti[b.getName()] = b; }); return n => { if (!parti[n]) throw new Error('manca ' + n); return parti[n].getDataAsString('UTF-8'); }; }
+const leggiPresenze = (f, anno) => leggiExcel(daParti(apriZip(f)), anno);
+function leggiExcel(prendi, anno) {
+  const pulito = s => s.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+  const attr = (s, n) => { const m = new RegExp(' ' + n + '="([^"]+)"').exec(s); return m ? m[1] : ''; }, rel = {}, giorni = {}, minuti = {}; let fogli = 0;
+  const testi = (prendi('xl/sharedStrings.xml').match(/<si>[\s\S]*?<\/si>|<si\/>/g) || []).map(s => (s.match(/<t[^>]*>[^<]*<\/t>/g) || []).map(pulito).join(''));
+  (prendi('xl/_rels/workbook.xml.rels').match(/<Relationship [^>]*>/g) || []).forEach(r => { rel[attr(r, 'Id')] = attr(r, 'Target').replace(/^\/?(xl\/)?/, 'xl/'); });
+  (prendi('xl/workbook.xml').match(/<sheet [^>]*>/g) || []).forEach(s => {
+    const mese = Number(attr(s, 'name')); if (!(mese >= 1 && mese <= 12)) return; fogli++;
+    const righe = {}, x = prendi(rel[attr(s, 'r:id')]).replace(/<(?:c|row) [^>]*\/>/g, '');
+    (x.match(/<row r="(?:[1-9]|[1-3]\d|40)"[\s\S]*?<\/row>/g) || []).forEach(r => {
+      const c = {}, formule = {}; (r.match(/<c r="[A-Z]+\d+"[^>]*>[\s\S]*?<\/c>/g) || []).forEach(e => {
+        const p = /^<c r="([A-Z]+)\d+"([^>]*)>/.exec(e), t = attr(p[2], 't'), v = t === 'inlineStr' ? [0, (e.match(/<t[^>]*>[^<]*<\/t>/g) || []).map(pulito).join('')] : /<v>([^<]*)<\/v>/.exec(e), col = p[1].split('').reduce((a, l) => a * 26 + l.charCodeAt(0) - 64, 0);
+        if (/<f[ >]/.test(e)) formule[col] = 1; if (!v || t === 'e') return;
+        const valore = t === 's' ? testi[v[1]] || '' : pulito(v[1]); if (valore !== '' && valore !== '0') c[col] = valore;
+      });
+      const nome = String(c[2] || '').trim().toUpperCase(); if (nome && !righe[nome]) { righe[nome] = c; if (nome === 'MENSA') righe['MENSA:formule'] = formule; }
+    });
+    if (!righe['GIORNO']) throw new Error('nel foglio ' + mese + ' non trovo la riga GIORNO');
+    const primo = (Date.UTC(anno, mese - 1, 1) - Date.UTC(1899, 11, 30)) / 864e5, trova = (voci, col) => { for (const n in voci) if (righe[n] && righe[n][col]) return voci[n]; return ''; };
+    /* la colonna C è il giorno 1 */
+    for (let g = 1; g <= new Date(anno, mese, 0).getDate(); g++) {
+      const col = g + 2, k = anno + '-' + ('0' + mese).slice(-2) + '-' + ('0' + g).slice(-2);
+      if (Math.floor(Number(righe['GIORNO'][col])) !== primo + g - 1) throw new Error('nel foglio ' + mese + ' le date non sono del ' + anno);
+      const t = trova(TURNI, col), st = trova(STRAORD, col), nome = t ? t + (st ? ' + straord.' : '') + (righe['CHIAMATA'] && righe['CHIAMATA'][col] ? ' + chiamata' : '') : st;
+      if (nome) giorni[k] = nome;
+      for (const n in STRAORD) { const q = righe[n] ? Math.round(Number(righe[n][col])) : 0; if (q > 0) { (minuti[k] = minuti[k] || {}).st = [LETTERE[n], q]; break; } }
+      /* la mensa c'è quando nella casella c'è la formula; senza, è stata tolta. La mensa extra è in euro. */
+      if (righe['MENSA'] && !righe['MENSA:formule'][col] && !righe['MENSA'][col]) (minuti[k] = minuti[k] || {}).mno = 1;
+      const ex = righe['MENSA EXTRA'] ? Math.round(Number(righe['MENSA EXTRA'][col] || 0) * 100) / 100 : 0; if (ex > 0) (minuti[k] = minuti[k] || {}).ex = ex;
+      for (const n in MINUTI) { const m = righe[n] ? Math.round(Number(righe[n][col])) : 0; if (m > 0) (minuti[k] = minuti[k] || {})[MINUTI[n]] = m; }
+    }
+  });
+  if (fogli !== 12 || !Object.keys(giorni).length) throw new Error('non trovo i turni nei fogli da 1 a 12');
+  return { giorni: giorni, minuti: minuti };
+}
+/* ---------- scrittura nel file Excel ---------- */
+/* Una modifica dell'app resta in "attesa:GIORNO" finché non è scritta. n: turno; st: [riga, minuti] dello straordinario; min: ritardi,
+ * entrate e uscite; mensa: sì o no; ex: mensa extra in euro; era: com'era quel giorno nel file. Se nel frattempo il giorno è cambiato nel file, vale il file. */
+const firma = (g, x) => { const o = x.minuti[g] || {}; return JSON.stringify([norma(x.giorni[g] || 'Riposo'), o.st || 0, o.mno || 0, o.ex || 0].concat(Object.values(MINUTI).map(k => o[k] || 0))); };
+const inAttesa = () => { const p = memoria().getProperties(), o = {}; for (const k in p) if (k.indexOf('attesa:') === 0) o[k.slice(7)] = p[k]; return o; };
+const MASSIMO = 960, intero = x => { const n = Number(x || 0); if (!(n >= 0 && n <= MASSIMO) || n !== Math.round(n)) throw new Error('minuti non validi'); return n; };
+/* Dal nome usato nell'app alle righe del file. */
+const euro = x => { const n = Math.round(Number(x || 0) * 100) / 100; if (!(n >= 0 && n < 100)) throw new Error('importo non valido'); return n; };
+function righeDi(n, st) {
+  const x = norma(n), s = /^straord\. (\S+)$/.exec(x), inv = (o, t) => Object.keys(o).filter(k => norma(o[k]) === t)[0], base = s ? '' : inv(TURNI, x.split(' + ')[0]);
+  const conSt = !!s || / \+ straord\./.test(x), riga = s ? inv(STRAORD, x) : conSt && st ? Object.keys(LETTERE).filter(k => LETTERE[k] === st[0])[0] : '';
+  if (!s && !base || conSt && (!LETTERE[riga] || !st || !intero(st[1])) || !conSt && / \+ /.test(x)) throw new Error('questo turno va scritto a mano nel file');
+  return { base: base, st: riga, minuti: conSt ? intero(st[1]) : 0, lavoro: !s && ['MATTINO', 'POMERIGGIO', 'NOTTE', 'GIORNATA'].indexOf(base) >= 0,
+    nome: s ? STRAORD[riga] : TURNI[base] + (conSt ? ' + straord.' + (riga === 'ST GIORNATA' ? '' : ' + chiamata') : '') };
+}
+/* I minuti che hanno senso con quel turno: tutti se si lavora, solo entrata anticipata e uscita posticipata in straordinario, nessuno negli altri. */
+const minutiDi = (t, min) => { const o = {}; Object.values(MINUTI).forEach(k => { if (min && min[k] && (t.lavoro || t.st && (k === 'pre' || k === 'dopo'))) o[k] = min[k]; }); return o; };
+/* Cambia solo le celle dei giorni indicati. Restituisce i testi modificati, dopo averli riletti e confrontati con l'originale. */
+function modificaExcel(prendi, anno, cambi) {
+  const nuovi = {}, testo = n => nuovi[n] || prendi(n), attr = (s, n) => { const m = new RegExp(' ' + n + '="([^"]+)"').exec(s); return m ? m[1] : ''; }, fogli = {}, rel = {}; let senzaCatena = false;
+  const pulito = s => s.replace(/<[^>]+>/g, ''), prima = leggiExcel(prendi, anno), attesi = {};
+  const testi = (prendi('xl/sharedStrings.xml').match(/<si>[\s\S]*?<\/si>|<si\/>/g) || []).map(s => (s.match(/<t[^>]*>[^<]*<\/t>/g) || []).map(pulito).join('').trim().toUpperCase());
+  (prendi('xl/_rels/workbook.xml.rels').match(/<Relationship [^>]*>/g) || []).forEach(r => { rel[attr(r, 'Id')] = attr(r, 'Target').replace(/^\/?(xl\/)?/, 'xl/'); });
+  (prendi('xl/workbook.xml').match(/<sheet [^>]*>/g) || []).forEach(s => { fogli[attr(s, 'name')] = rel[attr(s, 'r:id')]; });
+  for (const g in cambi) {
+    const c = cambi[g], nome = fogli[String(Number(g.slice(5, 7)))], n = Number(g.slice(8)) + 2, C = n > 26 ? 'A' + String.fromCharCode(38 + n) : String.fromCharCode(64 + n), riga = {}; let x = testo(nome);
+    (x.match(/<c r="B(?:[1-9]|[1-3]\d|40)"[^>]*[^\/]>[\s\S]*?<\/c>/g) || []).forEach(e => { const v = /<v>(\d+)<\/v>/.exec(e), t = / t="inlineStr"/.test(e) ? pulito(e).trim().toUpperCase() : / t="s"/.test(e) && v ? testi[v[1]] : ''; if (t && !riga[t]) riga[t] = /^<c r="B(\d+)/.exec(e)[1]; });
+    const cella = r => { const m = new RegExp('<c r="' + C + r + '"([^>]*?)(?:/>|>([\\s\\S]*?)</c>)').exec(x); if (!r || !m) throw new Error('non trovo la cella del ' + g); return m; };
+    const metti = (voce, v) => {
+      if (!riga[voce]) { if (v) throw new Error('nel foglio manca la riga ' + voce); return; }
+      const m = cella(riga[voce]), a = m[1].replace(/ t="[^"]*"/, ''), q = '<c r="' + C + riga[voce] + '"' + a; if (/<f[ >]/.test(m[2] || '')) throw new Error('la cella ' + C + riga[voce] + ' contiene una formula');
+      x = x.replace(m[0], () => v ? q + '><v>' + v + '</v></c>' : q + '/>');
+    };
+    /* RIPOSO e CHIAMATA sono formule: restano, si aggiorna solo il risultato salvato, che Excel ricalcola all'apertura */
+    const esito = (voce, v) => { if (!riga[voce]) return; const m = cella(riga[voce]); if (/<f[ >]/.test(m[2] || '')) x = x.replace(m[0], () => '<c r="' + C + riga[voce] + '"' + m[1].replace(/ t="[^"]*"/, '') + ' t="str">' + m[2].replace(/<v>[^<]*<\/v>|<v\/>/, '') + '<v>' + v + '</v></c>'); };
+    const min = Object.assign({}, prima.minuti[g] || {}); attesi[g] = [prima.giorni[g] || '', min];
+    if (c.n) {
+      if (/fermata/.test(norma(prima.giorni[g]))) throw new Error('il ' + g + ' ha uno straordinario di fermata: cambialo nel file');
+      const t = righeDi(c.n, c.st); Object.keys(TURNI).filter(v => v !== 'RIPOSO').forEach(v => metti(v, v === t.base ? 8 : 0)); Object.keys(LETTERE).forEach(v => metti(v, v === t.st ? t.minuti : 0));
+      esito('RIPOSO', t.base === 'RIPOSO' ? 'X' : ''); esito('CHIAMATA', t.st && t.st !== 'ST GIORNATA' ? '•' : '');
+      attesi[g][0] = t.nome; delete min.st; if (t.st) min.st = [LETTERE[t.st], t.minuti]; if (!t.lavoro) c.min = minutiDi(t, c.min || min);
+    }
+    if (c.min) for (const v in MINUTI) { const q = intero(c.min[MINUTI[v]]); metti(v, q); if (q) min[MINUTI[v]] = q; else delete min[MINUTI[v]]; }
+    if (c.ex !== undefined) { const q = euro(c.ex); metti('MENSA EXTRA', q); if (q) min.ex = q; else delete min.ex; }
+    if (c.mensa !== undefined && !c.mensa !== !!min.mno) { x = mensa(x, riga['MENSA'], C, c.mensa); if (c.mensa) delete min.mno; else min.mno = 1; senzaCatena = true; }
+    nuovi[nome] = x;
+  }
+  nuovi['xl/workbook.xml'] = /fullCalcOnLoad="1"/.test(testo('xl/workbook.xml')) ? testo('xl/workbook.xml') : testo('xl/workbook.xml').replace('<calcPr ', '<calcPr fullCalcOnLoad="1" ');
+  /* tolta o aggiunta una formula, l'elenco dell'ordine di calcolo non vale più: Excel lo rifà da solo */
+  if (senzaCatena && /calcChain/.test(prendi('xl/_rels/workbook.xml.rels'))) {
+    nuovi['xl/_rels/workbook.xml.rels'] = prendi('xl/_rels/workbook.xml.rels').replace(/<Relationship [^>]*calcChain[^>]*\/>/, ''); nuovi['[Content_Types].xml'] = prendi('[Content_Types].xml').replace(/<Override [^>]*calcChain[^>]*\/>/, ''); nuovi['xl/calcChain.xml'] = null;
+  }
+  const dopo = leggiExcel(testo, anno), giusto = { giorni: Object.assign({}, prima.giorni), minuti: Object.assign({}, prima.minuti) };
+  for (const g in attesi) { giusto.giorni[g] = attesi[g][0]; giusto.minuti[g] = attesi[g][1]; }
+  for (const g in Object.assign({}, prima.giorni, dopo.giorni)) if (firma(g, dopo) !== firma(g, giusto)) throw new Error('controllo non riuscito sul ' + g + ', file non toccato');
+  return nuovi;
+}
+/* Toglie o rimette la formula della mensa in un giorno. Le formule della riga sono condivise tra loro: prima si scrivono per esteso. */
+function mensa(x, r, C, si) {
+  if (!r) throw new Error('nel foglio manca la riga MENSA');
+  const re = new RegExp('<c r="([A-Z]+)' + r + '"([^>]*?)(?:/>|>([\\s\\S]*?)</c>)', 'g'), gruppi = {}; let modello = null, m;
+  const perColonna = (t, da, a) => { const s = t.replace(/"[^"]*"/g, ''), rif = s.match(/\$?[A-Z]{1,3}\$?\d+/g) || []; if (!rif.length || rif.some(q => q.replace(/\d+$/, '') !== da)) throw new Error('la formula della mensa non è quella solita'); return t.replace(/("[^"]*")|\b([A-Z]{1,3})(\d+)\b/g, (z, q, l, n) => q || (l === da ? a + n : z)); };
+  const giornoC = l => { const n = l.split('').reduce((a, q) => a * 26 + q.charCodeAt(0) - 64, 0); return n > 2 && n < 34; };
+  while ((m = re.exec(x))) { const f = giornoC(m[1]) && /<f([^>]*)>([^<]+)<\/f>/.exec(m[3] || ''); if (!f) continue; const si2 = / si="(\d+)"/.exec(f[1]), ref = / ref="([A-Z]+)(\d+):([A-Z]+)(\d+)"/.exec(f[1]); if (si2) { if (ref && (ref[2] !== String(r) || ref[4] !== String(r))) throw new Error('la formula della mensa non è quella solita'); gruppi[si2[1]] = [m[1], f[2]]; } modello = modello || [m[1], f[2]]; }
+  if (!modello || !/TODAY\(\)/.test(modello[1])) throw new Error('non trovo la formula della mensa');
+  let visto = false; const y = x.replace(re, (tutto, l, a, dentro) => {
+    if (!giornoC(l)) return tutto; const base = a.replace(/ t="[^"]*"/, '');
+    if (l === C) { visto = true; return si ? '<c r="' + l + r + '"' + base + ' t="str"><f ca="1">' + perColonna(modello[1], modello[0], l) + '</f><v></v></c>' : '<c r="' + l + r + '"' + base + '/>'; }
+    const f = /<f([^>]*?)(?:\/>|>([^<]*)<\/f>)/.exec(dentro || ''), g = f && / t="shared"/.test(f[1]) && / si="(\d+)"/.exec(f[1]); if (!g) return tutto;
+    if (!gruppi[g[1]]) throw new Error('la formula della mensa non è quella solita');
+    return tutto.replace(f[0], () => '<f ca="1">' + perColonna(gruppi[g[1]][1], gruppi[g[1]][0], l) + '</f>');
+  });
+  if (!visto) throw new Error('non trovo la cella della mensa'); return y;
+}
+/* "~$Presenze 2026.xlsm" c'è finché il file è aperto in Excel. Dopo la chiusura si aspetta che Drive abbia caricato il salvataggio. */
+function apertoInExcel(f) {
+  const k = 'file:aperto:' + f.getId(), p = memoria();
+  if (DriveApp.searchFiles('title = "~$' + f.getName() + '" and trashed = false and "me" in owners').hasNext()) { p.setProperty(k, String(Date.now())); return true; }
+  return Date.now() - Number(p.getProperty(k) || 0) < 90000;
+}
+const TIPO = 'application/vnd.ms-excel.sheet.macroenabled.12', impronta = b => Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, b.getBytes()));
+const CARTELLA = 'Copie Presenze (app turni)', COPIE = 20;
+const cartella = () => { const i = DriveApp.searchFolders('title = "' + CARTELLA + '" and trashed = false and "me" in owners'); return i.hasNext() ? i.next() : DriveApp.createFolder(CARTELLA); };
+/* Una copia prima di ogni scrittura; di ogni anno restano le ultime 20. */
+function copia(f) {
+  const c = cartella(), l = [], i = c.getFiles(); f.makeCopy(Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH.mm.ss') + ' ' + f.getName(), c);
+  while (i.hasNext()) { const x = i.next(), n = x.getName(); if (/^\d{4}-\d{2}-\d{2} [\d.]{8} Presenze/.test(n) && n.slice(20) === f.getName()) l.push(x); }
+  l.sort((a, b) => a.getName() < b.getName() ? 1 : -1).slice(COPIE).forEach(x => x.setTrashed(true));
+}
+/* La copia di partenza di ogni file, fatta prima della prima scrittura: non viene mai cancellata né sostituita. */
+function originali() {
+  const c = cartella(), f = cercaPresenze(), gia = {}, i = c.getFiles(); while (i.hasNext()) gia[i.next().getName()] = 1;
+  for (const a in f) { const n = 'ORIGINALE ' + f[a].getName(); if (!gia[n]) f[a].makeCopy(n, c); }
+}
+/* Sostituisce il contenuto dello stesso file: nome, cartella e versioni precedenti restano. */
+function sostituisci(id, blob) {
+  const r = UrlFetchApp.fetch('https://www.googleapis.com/upload/drive/v3/files/' + id + '?uploadType=media&supportsAllDrives=true', { method: 'patch', contentType: blob.getContentType(), payload: blob.getBytes(), headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
+  if (r.getResponseCode() !== 200) { let m = ''; try { m = JSON.parse(r.getContentText()).error.message; } catch (e) { } throw new Error('Google Drive ha rifiutato la scrittura (' + r.getResponseCode() + ') ' + String(m).slice(0, 160)); }
+}
+/* Prova su un file di testo usa e getta, mai sui file Presenze. */
+function provaScrittura() {
+  const f = cartella().createFile('prova.txt', 'prima', 'text/plain');
+  try { sostituisci(f.getId(), Utilities.newBlob('dopo', 'text/plain')); if (DriveApp.getFileById(f.getId()).getBlob().getDataAsString() !== 'dopo') throw new Error('la prova di scrittura non è riuscita'); } finally { f.setTrashed(true); }
+}
+/* Mette in attesa le modifiche di uno o più giorni. */
+function metti(q) {
+  const x = { giorni: giorniLetti(), minuti: orariLetti() }, p = memoria(), l = [];
+  (q.giorni || []).slice(0, 400).forEach(c => {
+    const g = giorno(data(c.g)); if (g !== c.g) throw new Error('data non valida');
+    const vecchia = p.getProperty('attesa:' + g), prima = vecchia ? JSON.parse(vecchia) : {}, o = { era: prima.era || firma(g, x) };
+    if (c.n) { righeDi(c.n, c.st); o.n = String(c.n); if (c.st) o.st = [String(c.st[0]), intero(c.st[1])]; } else if (prima.n) { o.n = prima.n; if (prima.st) o.st = prima.st; }
+    const min = c.min || prima.min; if (min) { o.min = {}; for (const v in MINUTI) { const n = intero(min[MINUTI[v]]); if (n) o.min[MINUTI[v]] = n; } }
+    const me = c.mensa === undefined ? prima.mensa : !!c.mensa, ex = c.ex === undefined ? prima.ex : euro(c.ex); if (me !== undefined) o.mensa = me; if (ex !== undefined) o.ex = ex;
+    /* se il giorno torna com'è già nel file, non c'è niente da scrivere */
+    const e = JSON.parse(o.era), t = o.n ? righeDi(o.n, o.st) : null, era = {}; Object.values(MINUTI).forEach((k, i) => { era[k] = e[i + 4]; }); const mm = t && !t.lavoro ? minutiDi(t, o.min || era) : o.min;
+    const poi = JSON.stringify([t ? norma(t.nome) : e[0], t ? t.st ? [LETTERE[t.st], t.minuti] : 0 : e[1], o.mensa === undefined ? e[2] : o.mensa ? 0 : 1, o.ex === undefined ? e[3] : o.ex].concat(Object.values(MINUTI).map((k, i) => mm ? mm[k] || 0 : e[i + 4])));
+    l.push([g, poi === o.era ? null : o]);
+  });
+  l.forEach(c => c[1] ? p.setProperty('attesa:' + c[0], JSON.stringify(c[1])) : p.deleteProperty('attesa:' + c[0])); p.deleteProperty('attesa-dopo'); if (l.length) scatto(); return stato();
+}
+/* Scrive nei file ciò che è in attesa. Gli errori restano leggibili nell'app e si riprova dopo cinque minuti. */
+function scriviAttese() {
+  const p = memoria(), tutte = inAttesa(), anni = {}; for (const g in tutte) (anni[g.slice(0, 4)] = anni[g.slice(0, 4)] || []).push(g);
+  if (!Object.keys(anni).length || Number(p.getProperty('attesa-dopo') || 0) > Date.now()) return;
+  const chiave = LockService.getScriptLock(); if (!chiave.tryLock(500)) return;
+  const perche = {};
+  try {
+    const f = cercaPresenze();
+    for (const a in anni) {
+      try {
+        if (!f[a]) throw new Error('non trovo Presenze ' + a + '.xlsm');
+        if (p.getProperty('attesa-forza') !== '1' && apertoInExcel(f[a])) { perche[a] = 'aperto'; continue; }
+        const v = f[a].getLastUpdated().getTime(), parti = apriZip(f[a]), prendi = daParti(parti), ora = leggiExcel(prendi, Number(a)), cambi = {};
+        anni[a].forEach(g => { const c = JSON.parse(tutte[g]); if (firma(g, ora) === c.era) cambi[g] = c; else { p.deleteProperty('attesa:' + g); const s = leggiJ('file:scartati', []); s.unshift({ g: g, n: c.n || '', q: Date.now() }); p.setProperty('file:scartati', JSON.stringify(s.slice(0, 10))); scatto(); } });
+        if (!Object.keys(cambi).length) continue;
+        const nuovi = modificaExcel(prendi, Number(a), cambi), blob = Utilities.zip(parti.filter(b => nuovi[b.getName()] !== null).map(b => nuovi[b.getName()] ? Utilities.newBlob(nuovi[b.getName()], 'application/xml', b.getName()) : b), f[a].getName()).setContentType(TIPO);
+        const dentro = apriZip({ getBlob: () => blob.copyBlob() }), pronto = daParti(dentro), nomi = dentro.map(b => b.getName()).sort().join(), attesi = parti.filter(b => nuovi[b.getName()] !== null);
+        if (nomi !== attesi.map(b => b.getName()).sort().join() || attesi.some(b => pronto(b.getName()) !== (nuovi[b.getName()] || b.getDataAsString('UTF-8')))) throw new Error('il file preparato non torna con quello di partenza, non ho scritto niente');
+        const intero = f[a].getBlob(); originali(); copia(f[a]); if (DriveApp.getFileById(f[a].getId()).getLastUpdated().getTime() !== v) continue; /* salvato proprio adesso: si rilegge al prossimo giro */
+        sostituisci(f[a].getId(), blob);
+        /* si rilegge da Drive: se non è identico a quanto preparato, torna subito il file di prima */
+        let bene = false; try { bene = impronta(DriveApp.getFileById(f[a].getId()).getBlob()) === impronta(blob); } catch (e) { console.warn(e); }
+        if (!bene) { sostituisci(f[a].getId(), intero.setContentType(TIPO)); throw new Error('la scrittura non è venuta bene, ho rimesso il file di prima'); }
+        for (const g in cambi) if (p.getProperty('attesa:' + g) === tutte[g]) p.deleteProperty('attesa:' + g);
+          else { const c = JSON.parse(p.getProperty('attesa:' + g) || '{}'); if (c.era) { c.era = firma(g, leggiExcel(n => nuovi[n] || prendi(n), Number(a))); p.setProperty('attesa:' + g, JSON.stringify(c)); } }
+        scatto();
+      } catch (e) { console.warn(e); perche[a] = String(e && e.message || e).slice(0, 200); p.setProperty('attesa-dopo', String(Date.now() + 300000)); }
+    }
+    p.deleteProperty('attesa-forza'); const t = JSON.stringify(perche); if ((p.getProperty('attesa-perche') || '{}') !== t) { p.setProperty('attesa-perche', t); scatto(); }
+  } finally { chiave.releaseLock(); }
+}
+/* Prima ciò che è cambiato nei file, poi le modifiche dell'app, poi si rilegge ciò che è stato scritto. */
+function allinea() { if (sincronizza() && Object.keys(inAttesa()).length) { scriviAttese(); sincronizza(); } }
+
+function orariLetti() { const p = memoria().getProperties(), o = {}; for (const k in p) if (/^orari:\d{4}$/.test(k)) Object.assign(o, JSON.parse(p[k])); return o; }
+
+function stato(rev) {
+  const p = memoria(), r = p.getProperty('file:rev') || '', v = Number(p.getProperty('file:v') || 0), base = { rev: r, salvato: v, auto: !!p.getProperty('file:auto'), mancano: Number(p.getProperty('file:mancano') || 0), scrive: p.getProperty('file:scrive') ? 2 : 0 };
+  if (!v && !p.getProperty('file:mancano')) return Object.assign(base, { manca: true, giorni: {}, novita: [], diff: {}, orari: {} });
+  if (rev && rev === r) return Object.assign(base, { uguale: true });
+  return Object.assign(base, { giorni: giorniLetti(), novita: leggiJ('file:novita', []), diff: leggiJ('file:diff', {}), vuoti: leggiJ('file:vuoti', []), orari: orariLetti(), attesa: Object.entries(inAttesa()).reduce((o, x) => { const c = JSON.parse(x[1]); delete c.era; o[x[0]] = c; return o; }, {}), attesaPerche: leggiJ('attesa-perche', {}), scartati: leggiJ('file:scartati', []), orariErrore: Object.entries(p.getProperties()).filter(x => /^file:errore:/.test(x[0]) && x[1]).map(x => x[1]).join('. ') });
+}
+
+/* ---------- richieste dell'app ---------- */
+function voce(e) {
+  const rip = e.isRecurringEvent(), tutto = e.isAllDayEvent(), da = tutto ? e.getAllDayStartDate() : e.getStartTime();
+  const id = e.getId().replace(/@google\.com$/, '') + (rip ? '_' + giorno(da) : '');
+  return { id: id, summary: e.getTitle(), description: e.getDescription().indexOf(SEGNO) >= 0 ? SEGNO : '', locked: rip,
+    start: tutto ? { date: giorno(da) } : { dateTime: da.toISOString() }, end: tutto ? { date: giorno(e.getAllDayEndDate()) } : { dateTime: e.getEndTime().toISOString() } };
+}
+/* Manda all'app solo i turni: gli altri impegni restano qui. */
+const AZIONI = {
+  account: () => ({ nome: agenda().getId() }),
+  file: q => { allinea(); return stato(q.rev); },
+  nel_file: q => metti(q),
+  forza: () => { memoria().setProperty('attesa-forza', '1'); memoria().deleteProperty('attesa-dopo'); allinea(); return stato(); },
+  scegli: q => { const g = String(q.giorno), d = leggiJ('file:diff', {}); if (!d[g]) return stato(); delete d[g]; memoria().setProperty('file:diff', JSON.stringify(d)); scatto(); return stato(); },
+  list_events: q => ({ events: agenda().getEvents(mezzanotte(q.startTime), mezzanotte(q.endTime)).map(voce)
+    .filter(v => v.description || (q.names || []).indexOf(String(v.summary).trim().toLowerCase()) >= 0) }),
+  create_event: q => voce(crea(q.summary, q.startTime)),
+  update_event: q => { const e = evento(q.eventId); e.setTitle(String(q.summary).slice(0, 100)); return voce(e); },
+  delete_event: q => { evento(q.eventId).deleteEvent(); return {}; },
+  db_all: () => { const p = memoria().getProperties(), o = {}; for (const k in p) if (k.indexOf('db:') === 0) o[k.slice(3)] = JSON.parse(p[k]); return o; },
+  db_set: q => { if (!/^(impostazioni|extra)\/[\w@.~-]+$/.test(q.path)) throw new Error('percorso'); memoria().setProperty('db:' + q.path, JSON.stringify(q.data)); return {}; },
+  db_del: q => { memoria().deleteProperty('db:' + String(q.path)); return {}; }
+};

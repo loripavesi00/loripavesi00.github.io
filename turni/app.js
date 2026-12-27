@@ -100,6 +100,12 @@ async function leggiMesi(a, b) {
   }
 }
 let gira = null;
+/* Lo script su Google si aggiorna da solo quando l'app ne conosce uno più nuovo; se non riesce, l'app riprova più tardi e intanto usa quello che c'è. */
+const SCRIPT = 1; let riprovaS = 0;
+async function scriptNuovo() {
+  const id = L.get('letto'), s = L.get('script'); if (!id || s?.id === id && s.v >= SCRIPT || Date.now() < riprovaS) return;
+  riprovaS = Date.now() + 600000; try { const { v } = await Ponte.chiama('aggiorna', { v: SCRIPT }); L.set('script', { id, v }) } catch (e) { console.warn(e) }
+}
 /* chiede allo script se il file Presenze è stato salvato di nuovo; se sì, i giorni cambiati sono già nel calendario */
 async function leggiFile() {
   if (S.vecchio) return false;
@@ -127,7 +133,7 @@ async function aggiorna(tutto) {
   if (gira) return gira; if (!Ponte.collegata()) { S.errore = { code: 'scollegata' }; S.avvio = false; return disegna() }
   return gira = (async () => {
     try {
-      const nuovo = await leggiFile(); if (nuovo) { salva(); disegna() }
+      await scriptNuovo(); const nuovo = await leggiFile(); if (nuovo) { salva(); disegna() }
       if (nuovo) for (const k in C.letto) C.letto[k] = 0;
       const t = oggi(), v = S.giorno;
       await leggiMesi(t.slice(8) < '08' ? mesePiu(t, -1) : t, mesePiu(t, 1)); if (Math.abs(dt(v) - dt(t)) > 25 * 864e5) await leggiMesi(v, v);

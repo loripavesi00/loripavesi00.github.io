@@ -26,10 +26,45 @@
  *
  * L&#x27;indirizzo dell&#x27;app web (quello che finisce con /exec) è la chiave: chi ce l&#x27;ha può vedere e cambiare i turni, quindi non
  * condividerlo. Per annullarlo, archivia il deployment e creane uno nuovo.
+ *
+ * Si aggiorna da solo: quando l&#x27;app è più nuova dello script, scarica la versione nuova dalla pagina dell&#x27;app su GitHub, la prova e
+ * da lì in poi usa quella. Se non funziona resta quella di prima, e al peggio quella incollata qui.
  */
+const VERSIONE = 1, CASA = &#x27;https://loripavesi00.github.io/turni/ponte.txt&#x27;;
 
 /* Da eseguire una volta dall&#x27;editor: chiede i permessi, legge il file e accende il controllo automatico. */
-function prepara() {
+function prepara() { return adesso().prepara(); }
+function controlla() { return adesso().controlla(); }
+function doPost(e) {
+  let q = null; try { q = JSON.parse(e.postData.contents); } catch (x) { }
+  return q &amp;&amp; q.tool === &#x27;aggiorna&#x27; ? risposta(() =&gt; aggiornaScript(Number((q.input || {}).v))) : adesso().doPost(e);
+}
+const risposta = fai =&gt; { let out; try { out = { ok: true, payload: fai() }; } catch (err) { out = { code: &#x27;tool_error&#x27;, message: String(err &amp;&amp; err.message || err) }; } return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON); };
+
+/* ---------- aggiornamento automatico ---------- */
+const QUI = { versione: VERSIONE, prepara: preparaQui, controlla: controllaQui, doPost: rispondiQui, prova: () =&gt; { stato(); cercaPresenze(); [&#x27;file&#x27;, &#x27;nel_file&#x27;, &#x27;list_events&#x27;, &#x27;db_all&#x27;].forEach(a =&gt; { if (!AZIONI[a]) throw new Error(&#x27;manca &#x27; + a); }); } };
+const monta = testo =&gt; new Function(testo + &#x27;\nreturn QUI;&#x27;)(), codici = () =&gt; memoria();
+/* La versione da usare: quella scaricata se è più nuova di questa e si apre bene, altrimenti questa. */
+function adesso() {
+  try {
+    const p = codici().getProperties(); if (!(Number(p[&#x27;codice:v&#x27;]) &gt; VERSIONE)) return QUI;
+    let t = &#x27;&#x27;; for (let i = 0; i &lt; Number(p[&#x27;codice:n&#x27;]); i++) t += p[&#x27;codice:&#x27; + i];
+    const m = monta(Utilities.ungzip(Utilities.newBlob(Utilities.base64Decode(t), &#x27;application/x-gzip&#x27;)).getDataAsString(&#x27;UTF-8&#x27;)); return m.versione &gt; VERSIONE ? m : QUI;
+  } catch (e) { console.warn(e); return QUI; }
+}
+function aggiornaScript(v) {
+  const ora = adesso().versione; if (!(v &gt; ora)) return { v: ora };
+  const chiave = LockService.getScriptLock(); if (!chiave.tryLock(20000)) throw new Error(&#x27;lo script sta scrivendo nel file: riprovo dopo&#x27;);
+  try {
+    const r = UrlFetchApp.fetch(CASA + &#x27;?v=&#x27; + v + &#x27;-&#x27; + Date.now(), { muteHttpExceptions: true }); if (r.getResponseCode() !== 200) throw new Error(&#x27;la versione nuova non è ancora disponibile&#x27;);
+    const testo = r.getContentText(&#x27;UTF-8&#x27;), m = monta(testo); if (!(m.versione &gt;= v)) throw new Error(&#x27;la versione nuova non è ancora disponibile&#x27;); m.prova();
+    const t = Utilities.base64Encode(Utilities.gzip(Utilities.newBlob(testo, &#x27;text/plain&#x27;, &#x27;ponte&#x27;)).getBytes()), o = { &#x27;codice:v&#x27;: String(m.versione), &#x27;codice:n&#x27;: String(Math.ceil(t.length / 8000)) };
+    for (let i = 0; i * 8000 &lt; t.length; i++) o[&#x27;codice:&#x27; + i] = t.slice(i * 8000, (i + 1) * 8000);
+    codici().setProperties(o); return { v: adesso().versione };
+  } finally { chiave.releaseLock(); }
+}
+
+function preparaQui() {
   ScriptApp.getProjectTriggers().filter(t =&gt; t.getHandlerFunction() === &#x27;controlla&#x27;).forEach(t =&gt; ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger(&#x27;controlla&#x27;).timeBased().everyMinutes(5).create();
   memoria().setProperty(&#x27;file:auto&#x27;, &#x27;1&#x27;); memoria().deleteProperty(&#x27;file:formato&#x27;);
@@ -47,13 +82,13 @@ function rimettiMensa2027() {
   if (l.length) metti({ giorni: l.map(g =&gt; ({ g: g, mensa: true })) }); p.setProperty(&#x27;mensa2027&#x27;, &#x27;1&#x27;); allinea();
   const resta = l.filter(g =&gt; inAttesa()[g]).length; Logger.log(&#x27;Mensa 2027: &#x27; + (resta ? &#x27;da rimettere in &#x27; + resta + &#x27; giorni, lo faccio appena il file non è aperto in Excel.&#x27; : &#x27;rimessa in &#x27; + l.length + &#x27; giorni.&#x27;));
 }
-function controlla() { try { allinea(); } catch (e) { console.warn(e); } }
+function controllaQui() { try { allinea(); } catch (e) { console.warn(e); } }
 
 function doGet() {
   return HtmlService.createHtmlOutput(&#x27;&lt;div style=&quot;font:18px/1.5 -apple-system,system-ui,sans-serif;max-width:30em;margin:12vh auto;padding:0 24px;color:#1a1a1a&quot;&gt;&lt;h1&gt;Lo script funziona&lt;/h1&gt;&lt;p&gt;Copia l’indirizzo di questa pagina, torna nella guida e incollalo nell’ultimo passo.&lt;/p&gt;&lt;/div&gt;&#x27;).setTitle(&#x27;I miei turni&#x27;);
 }
 
-function doPost(e) {
+function rispondiQui(e) {
   let out;
   try {
     const q = JSON.parse(e.postData.contents);
