@@ -57,8 +57,16 @@ let attesaC = 0, tipoC = 'Mattino';
 function colora(b, h) {
   const d = { ...colori() }; if (b) { if (h && h !== PARTENZA[b]?.[0]) d[b] = h; else delete d[b] } else for (const k in d) delete d[k];
   note[DB_COLORI] = d; L.set('note', note); tingi(); disegna(); clearTimeout(attesaC);
-  attesaC = setTimeout(async () => { try { await Ponte.chiama('db_set', { path: DB_COLORI, data: d }) } catch (x) { avvisa('Colore salvato solo su questo dispositivo. ' + Ponte.perche(x)) } finally { attesaC = 0 } }, 700);
+  attesaC = setTimeout(async () => { try { await Ponte.chiama('db_set', { path: DB_COLORI, data: d }); coloriAlWidget() } catch (x) { avvisa('Colore salvato solo su questo dispositivo. ' + Ponte.perche(x)) } finally { attesaC = 0 } }, 700);
 }
+/* Il widget legge solo il calendario: i colori gli arrivano nel titolo di un evento del 1° gennaio 2000, nell'ordine di BASI, "-" dove vale quello di partenza. */
+const GIORNO_COLORI = '2000-01-01'; let codaC = Promise.resolve();
+const coloriAlWidget = () => codaC = codaC.then(async () => {
+  const r = await Ponte.chiama('list_events', { startTime: GIORNO_COLORI + 'T00:00:00', endTime: '2000-01-02T00:00:00', names: [] }), [e, ...altri] = (r.events || []).filter(x => /^Colori app: /.test(x.summary));
+  const c = colori(), t = 'Colori app: ' + BASI.map(b => c[b]?.slice(1) || '-').join(' ');
+  if (!e) { if (Object.keys(c).length) await Ponte.chiama('create_event', { summary: t, startTime: GIORNO_COLORI + 'T00:00:00' }) } else if (e.summary !== t) await Ponte.chiama('update_event', { eventId: e.id, summary: t });
+  for (const x of altri) await Ponte.chiama('delete_event', { eventId: x.id });
+}).catch(x => console.warn('colori del widget', x));
 function foglioColori() {
   const qui = tinta(tipoC)?.[0] || '', y = $('dlg').scrollTop;
   $('dlg').innerHTML = `<div class="foglio"><div class="testa"><h2 id="dT" style="text-align:left">Colori dei turni</h2><button class="tondo" data-fa="chiudi" aria-label="Chiudi">${ic(I.x)}</button></div>
@@ -112,7 +120,7 @@ async function aggiorna(tutto) {
       const t = oggi(), v = S.giorno;
       await leggiMesi(t.slice(8) < '08' ? mesePiu(t, -1) : t, mesePiu(t, 1)); if (Math.abs(dt(v) - dt(t)) > 25 * 864e5) await leggiMesi(v, v);
       fresco = Date.now(); S.errore = null; S.avvio = false; salva(); disegna(); await straordinari();
-      if (tutto || nuovo || !Object.keys(note).length) Ponte.chiama('db_all').then(d => { if (attesaC) d[DB_COLORI] = note[DB_COLORI]; note = d; L.set('note', d); tingi(); disegna() }).catch(() => { });
+      if (tutto || nuovo || !Object.keys(note).length) Ponte.chiama('db_all').then(d => { if (attesaC) d[DB_COLORI] = note[DB_COLORI]; note = d; L.set('note', d); tingi(); disegna(); if (tutto) coloriAlWidget() }).catch(() => { });
       for (const m of daLeggere()) { await leggiMesi(m, mesePiu(m, 2)); salva(); disegna() }
       if (file?.mancano) setTimeout(controlla, 1500);
     } catch (e) { S.errore = e; S.avvio = false; disegna() } finally { gira = null }
