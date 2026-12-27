@@ -10,13 +10,14 @@ const API = process.env.INTERVALS_API || 'https://intervals.icu/api/v1', CLAUDE 
 let ID = (process.env.ATTIVITA || '').trim(), KEY = (process.env.INTERVALS_KEY || '').trim(), TOKEN = (process.env.CLAUDE_CODE_OAUTH_TOKEN || '').replace(/\s+/g, '');
 const TITOLO = 'Commento di Claudio', FATTO = /^\s*Commento di Claudio\s*\n+/i;
 const ferma = m => { console.log(m); process.exit(1) };
-if (ID !== 'ultima' && !/^i?\d{1,20}$/.test(ID)) ferma('Numero di attività non valido.');
+const QUALE = ID.match(/^(\d{4}-\d\d-\d\d)\/(nuoto|bici|corsa)$/), CANCELLA = process.env.CANCELLA === 'true';
+if (ID !== 'ultima' && !QUALE && !/^i?\d{1,20}$/.test(ID)) ferma('Numero di attività non valido.');
 if (!KEY) ferma('Manca il segreto INTERVALS_KEY.');
-if (!TOKEN) ferma('Manca il segreto CLAUDE_CODE_OAUTH_TOKEN.');
+if (!TOKEN && !CANCELLA) ferma('Manca il segreto CLAUDE_CODE_OAUTH_TOKEN.');
 
-async function req(url, body) {
+async function req(url, body, metodo = body ? 'POST' : 'GET') {
   for (let i = 1; ; i++) {
-    let r = null; try { r = await fetch(API + url, { method: body ? 'POST' : 'GET', headers: { Authorization: 'Basic ' + Buffer.from('API_KEY:' + KEY).toString('base64'), ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(20000) }) } catch (e) { }
+    let r = null; try { r = await fetch(API + url, { method: metodo, headers: { Authorization: 'Basic ' + Buffer.from('API_KEY:' + KEY).toString('base64'), ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(20000) }) } catch (e) { }
     if (r?.ok) return r.json().catch(() => null);
     if (r && (r.status === 401 || r.status === 403)) ferma('Intervals non accetta la chiave.');
     // un invio non si ripete: potrebbe essere arrivato, e i messaggi non si possono cancellare
@@ -45,8 +46,21 @@ if (ID === 'ultima') { // avvio a mano, senza conoscere il numero: la più recen
   const g = new Date().toISOString().slice(0, 10), l = await req('/athlete/0/activities?oldest=' + giorno(g, -2) + '&newest=' + giorno(g, 1)).catch(e => ferma(e.message));
   ID = String((l || []).filter(x => x.type && x.start_date_local).sort((x, y) => x.start_date_local < y.start_date_local ? 1 : -1)[0]?.id || ''); if (!ID) ferma('Nessuna attività recente.');
 }
+if (QUALE) {
+  const l = (await req(`/athlete/0/activities?oldest=${QUALE[1]}&newest=${QUALE[1]}T23:59:59`).catch(e => ferma(e.message)) || []).filter(x => x.type && gruppo(x.type) === QUALE[2]);
+  if (l.length !== 1) ferma('Serve una sola attività di quello sport in quel giorno, trovate: ' + l.length); ID = String(l[0].id);
+}
 const a = await req(`/activity/${ID}`).catch(e => ferma(e.message));
 if (!a?.start_date_local) ferma('Attività non trovata.');
+if (CANCELLA) { // avvio a mano: toglie solo le analisi scritte da qui, mai gli altri messaggi. Intervals lascia al loro posto "(deleted)"
+  try {
+    const m = (await req(`/activity/${ID}/messages`) || []).filter(x => FATTO.test(x.content || '') && !x.deleted);
+    if (m.length && !a.icu_chat_id) ferma('Conversazione non trovata.');
+    for (const x of m) await req(`/chats/${a.icu_chat_id}/messages/${x.id}`, null, 'DELETE');
+    const resta = testi(await req(`/activity/${ID}/messages`)).filter(t => FATTO.test(t)).length;
+    console.log(`Analisi cancellate: ${m.length}, rimaste: ${resta}`); process.exit(resta ? 1 : 0);
+  } catch (e) { ferma(e.message) }
+}
 const giaFatto = async () => testi(await req(`/activity/${ID}/messages`)).some(t => FATTO.test(t));
 if (await giaFatto().catch(e => ferma(e.message))) { console.log('Analisi già presente.'); process.exit(0) }
 
