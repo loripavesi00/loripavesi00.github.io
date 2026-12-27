@@ -57,8 +57,9 @@ body.ag main#app{flex:1 0 0;min-height:min(100%,520px);width:100%;padding:env(sa
 @keyframes d{from{transform:translateX(28px);opacity:0}}@keyframes s{from{transform:translateX(-28px);opacity:0}}
 /* conteggi */
 .conta{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-.conta button{display:grid;place-items:center;align-content:center;gap:0;min-height:76px;padding:6px 2px;border-radius:14px;font-weight:400;font-size:15px;line-height:1.2;transition:opacity .2s}.conta b{font-size:28px;font-weight:700;line-height:1.15}
-.conta [aria-pressed=true],.chip[aria-pressed=true]{box-shadow:0 0 0 2px var(--panel),0 0 0 4.5px var(--ink)}
+.conta button{display:grid;place-items:center;align-content:center;gap:0;min-height:58px;padding:4px 2px;border-radius:14px;font-weight:400;font-size:14px;line-height:1.2;transition:opacity .2s}.conta b{font-size:23px;font-weight:700;line-height:1.15}
+.conta>div{display:grid;grid-auto-rows:1fr;gap:3px}.conta button:not(:only-child):first-child{border-radius:14px 14px 5px 5px}.conta .sotto-st{border-radius:5px 5px 14px 14px}.conta .sotto-st .st{font-size:12px;line-height:16px;padding:0 5px;margin:0}
+.conta [aria-pressed=true]{z-index:1;position:relative}.conta [aria-pressed=true],.chip[aria-pressed=true]{box-shadow:0 0 0 2px var(--panel),0 0 0 4.5px var(--ink)}
 .chips{display:flex;flex-wrap:wrap;gap:8px}.chip{min-height:44px;padding:6px 14px;font-weight:400;font-size:15px}.chip b{font-weight:700;margin-left:4px}
 /* elenchi */
 .lista li{border-top:1px solid var(--line)}.lista li:first-child{border:0}
@@ -67,7 +68,7 @@ body.ag main#app{flex:1 0 0;min-height:min(100%,520px);width:100%;padding:env(sa
 .lista .t .st{display:inline-block;color:var(--panel);background:var(--ink);font-size:12px}.lista .piano{width:auto;min-height:44px;flex:none}
 .card>h2{margin-bottom:8px}.card>h2+.soft{margin-bottom:12px;font-size:15px}
 /* anno */
-.anno{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 14px}
+.anno{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 14px;align-items:start}
 .anno button{background:none;padding:0;border-radius:8px;text-align:left;display:block;min-height:0;font-size:15px}.anno button.ora{color:var(--ink)}.anno strong{display:block;margin-bottom:6px;font-weight:600}.anno .ora strong{text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:2px}
 .mini{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}.mini i{aspect-ratio:1;border-radius:3px;transition:opacity .2s}.mini i.V{background:var(--quiet)}.mini i.x{background:none}.mini i.spento{opacity:.14}.mini i.oggi{box-shadow:0 0 0 1.5px var(--panel),0 0 0 3px var(--ink)}
 /* avviso */
