@@ -3,7 +3,7 @@ const L = { get: k => { try { return JSON.parse(localStorage.getItem('spese.' + 
 const Dati = (() => {
   /* accetta l'indirizzo /exec dello script o il link dell'app */
   const leggi = s => { const m = String(s || '').trim().match(/(?:\/s\/([\w-]{40,})\/exec|#k=([\w-]{40,})$)/); return m && (m[1] || m[2]) };
-  let conf = L.get('conf'), D = L.get('dati'), coda = L.get('coda') || [], occupato = false, errore = null, ascolta = [], suStato = () => { };
+  let conf = L.get('conf'), D = L.get('dati'), coda = L.get('coda') || [], occupato = false, errore = null, fresco = false, ascolta = [], suStato = () => { };
   const usa = id => { if (id === conf) return; conf = id; L.set('conf', id); D = null; coda = []; L.set('dati', null); L.set('coda', []) };
   const nuovo = leggi(location.hash); if (nuovo) usa(nuovo);
   const solo = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
@@ -20,13 +20,13 @@ const Dati = (() => {
   /* i dati di Google con sopra le modifiche non ancora inviate */
   const vista = () => { const o = { ...D?.docs }; for (const x of coda) { if (x.op === 'del') delete o[x.p]; else if (x.op === 'set') o[x.p] = x.d; else if (o[x.p]) o[x.p] = { ...o[x.p], ...x.d } } return o };
   const foto = (p, d) => ({ id: p.split('/')[1], exists: !!d, data: () => d });
-  const avvisa = () => { if (D) { const v = vista(); ascolta.forEach(f => f(v)) } suStato({ coda: coda.length, errore, pronto: !!D }) };
+  const avvisa = () => { if (D) { const v = vista(); ascolta.forEach(f => f(v)) } suStato({ coda: coda.length, errore, pronto: !!D, fresco }) };
   async function invia() {
     if (occupato || !conf) return; occupato = true; const ops = coda.slice(0, 100), id = conf;
     try {
       const r = await chiama(ops.length ? 'scrivi' : 'tutto', ops.length ? { ops } : { rev: D?.rev });
       if (id !== conf) return;
-      coda = coda.slice(ops.length); if (!r.uguale) D = { docs: r.docs, rev: r.rev }; L.set('dati', D); L.set('coda', coda); errore = null;
+      coda = coda.slice(ops.length); if (!r.uguale) D = { docs: r.docs, rev: r.rev }; L.set('dati', D); L.set('coda', coda); errore = null; fresco = true;
     } catch (e) { errore = e } finally { occupato = false }
     avvisa(); if (coda.length && !errore) invia();
   }
