@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; manifest-src 'self' data:; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer"><meta name="robots" content="noindex, nofollow"><meta name="format-detection" content="telephone=no">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Spese">
+<meta name="theme-color" content="#0d7680">
+<title>Spese di casa</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icona-180.png"><link rel="icon" href="icona-192.png"><link rel="stylesheet" href="app.css">
+</head><body>
+<div id="invito" hidden></div>
+<header>
+ <h1>Spese di casa</h1>
+ <div class="top"><div><div class="row nav"><button data-act="prev" aria-label="Mese precedente">‹</button><b id="mname"></b><button data-act="next" aria-label="Mese successivo">›</button></div>
+ <div class="big" id="tot">–</div><div id="parts"></div></div>
+ <div class="bal"><strong id="bal" style="margin-bottom:2px">Caricamento…</strong><div style="margin-bottom:12px">Conta solo spesa e cene fuori</div><button data-act="settle" id="settleb" hidden>Registra il rimborso</button></div></div>
+ <nav aria-label="Sezioni"><button data-tab="mese">Mese</button><button data-tab="scadenze">Scadenze</button><button data-tab="anno">Anno</button><button data-tab="casa">Casa</button></nav>
+</header>
+<main>
+ <div id="note" role="status" hidden></div>
+ <form id="collega" hidden><h2>Collega l’app alle vostre spese</h2><p>Incolla qui il link di collegamento. Se non l’hai ancora, dal Mac apri la <a href="collega.html" style="color:inherit;font-weight:600">guida</a>.</p><label>Link di collegamento<input id="k-link" autocomplete="off" autocapitalize="off" spellcheck="false"></label><p class="err" id="k-err" role="alert"></p><button class="main">Collega</button></form>
+ <div data-view="mese"><div id="due"></div><div class="cols"><section><h2>Dove vanno i soldi</h2><div id="cats"></div></section>
+ <section><h2>Movimenti</h2><div class="filt"><input id="q" type="search" placeholder="Cerca" aria-label="Cerca nei movimenti"><select id="fc" aria-label="Filtra per categoria"></select></div><div id="list"></div></section></div></div>
+ <div data-view="scadenze" hidden><div class="row sp" style="margin-bottom:10px"><h2>I prossimi sei mesi</h2><button data-act="newrec">Nuova scadenza</button></div><div id="plan"></div></div>
+ <div data-view="anno" hidden><div id="year"></div></div>
+ <div data-view="casa" hidden><div class="cols"><section><h2>Chi divide le spese</h2><form id="cf"><label>Prima persona<input id="c-a" maxlength="30" required></label><label>Seconda persona<input id="c-b" maxlength="30" required></label><label>Quota della prima persona, in %<input id="c-s" type="number" min="0" max="100" step="1" required></label><p class="mut">La quota vale per le nuove spese. Puoi cambiarla su ogni singola spesa.</p><button class="main">Salva</button></form></section>
+ <section><h2>Copia dei dati</h2><p>Copia tutti i movimenti e incollali in Excel o Fogli Google.</p><button data-act="csv">Copia i movimenti</button></section><section><h2>Un altro telefono</h2><p>Il link apre l’app con gli stessi dati. Chi lo riceve può vedere e cambiare tutto: mandalo solo a chi divide le spese con te.</p><button data-act="link">Copia il link</button></section></div></div>
+</main>
+<button class="main fab" data-act="new" id="fab">Aggiungi spesa</button>
+<dialog id="dlg" aria-labelledby="dt"><form id="form" novalidate></form></dialog>
+<div id="toast" role="status" hidden></div>
+<script src="qr.js"></script><script src="dati.js"></script><script src="app.js"></script></body></html>

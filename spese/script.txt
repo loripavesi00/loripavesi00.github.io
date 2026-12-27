@@ -1,0 +1,53 @@
+/**
+ * Dati dell'app "Spese di casa". Gira nel tuo account Google e salva tutto in un foglio Google che crea lui:
+ * "Spese di casa (dati app)". Non legge e non tocca nessun altro file.
+ *
+ * L'indirizzo dell'app web (quello che finisce con /exec) è la chiave: chi ce l'ha può vedere e cambiare le spese,
+ * quindi dallo solo a chi divide le spese con te. Per annullarlo, archivia il deployment e creane uno nuovo.
+ */
+const PERCORSO = /^(spese|ricorrenti|rimborsi|impostazioni)\/[\w-]{1,80}$/;
+const memoria = () => PropertiesService.getScriptProperties();
+
+/* Da eseguire una volta dall'editor: chiede il permesso e crea il foglio. */
+function prepara() { Logger.log('Tutto pronto. I dati stanno in questo foglio: ' + foglio().getParent().getUrl()); }
+
+function foglio() {
+  const id = memoria().getProperty('foglio'); if (id) return SpreadsheetApp.openById(id).getSheets()[0];
+  const f = SpreadsheetApp.create('Spese di casa (dati app)'), s = f.getSheets()[0];
+  s.getRange('A:C').setNumberFormat('@'); s.getRange(1, 1, 1, 3).setValues([['percorso', 'dati', 'modificato']]); s.setFrozenRows(1);
+  memoria().setProperty('foglio', f.getId()); return s;
+}
+/* Una riga per voce. Se un percorso compare due volte vale la prima riga. */
+function leggi(s) {
+  const o = {}; s.getDataRange().getValues().slice(1).forEach(r => { if (PERCORSO.test(r[0]) && !o[r[0]]) try { o[r[0]] = { d: JSON.parse(r[1]), q: String(r[2]) }; } catch (e) { console.warn('riga non leggibile: ' + r[0]); } });
+  return o;
+}
+const rev = () => memoria().getProperty('rev') || '0';
+const risposta = o => ({ rev: rev(), docs: Object.fromEntries(Object.entries(o).map(([p, x]) => [p, x.d])) });
+
+const AZIONI = {
+  tutto: q => { const c = LockService.getScriptLock(); c.waitLock(20000); try { return q.rev && q.rev === rev() ? { uguale: true, rev: rev() } : risposta(leggi(foglio())); } finally { c.releaseLock(); } },
+  scrivi: q => {
+    const ops = q.ops; if (!Array.isArray(ops) || !ops.length || ops.length > 100) throw new Error('richiesta non valida');
+    ops.forEach(x => { if (!PERCORSO.test(x.p) || !['set', 'upd', 'del'].includes(x.op)) throw new Error('voce non valida'); if (x.op !== 'del' && (!x.d || typeof x.d !== 'object' || Array.isArray(x.d) || JSON.stringify(x.d).length > 4000)) throw new Error('dati non validi'); });
+    const c = LockService.getScriptLock(); c.waitLock(20000);
+    try {
+      const s = foglio(), o = leggi(s), righe = s.getLastRow() - 1, ora = new Date().toISOString();
+      ops.forEach(x => { if (x.op === 'del') delete o[x.p]; else if (x.op === 'set') o[x.p] = { d: x.d, q: ora }; else if (o[x.p]) o[x.p] = { d: Object.assign({}, o[x.p].d, x.d), q: ora }; });
+      const v = Object.entries(o).map(([p, x]) => [p, JSON.stringify(x.d), x.q]);
+      if (v.length) s.getRange(2, 1, v.length, 3).setNumberFormat('@').setValues(v);
+      if (righe > v.length) s.getRange(v.length + 2, 1, righe - v.length, 3).clearContent();
+      SpreadsheetApp.flush(); memoria().setProperty('rev', String(Number(rev()) + 1)); return risposta(o);
+    } finally { c.releaseLock(); }
+  }
+};
+
+function doPost(e) {
+  let out;
+  try { const q = JSON.parse(e.postData.contents); out = Object.prototype.hasOwnProperty.call(AZIONI, q.tool) ? { ok: true, payload: AZIONI[q.tool](q.input || {}) } : { code: 'bad_request' }; }
+  catch (err) { out = { code: 'tool_error', message: String(err && err.message || err) }; }
+  return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
+}
+function doGet() {
+  return HtmlService.createHtmlOutput('<div style="font:18px/1.5 -apple-system,system-ui,sans-serif;max-width:30em;margin:12vh auto;padding:0 24px"><h1>Lo script funziona</h1><p>Copia l’indirizzo di questa pagina, torna nella guida e incollalo nell’ultimo passo.</p></div>').setTitle('Spese di casa');
+}
