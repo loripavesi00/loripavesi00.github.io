@@ -19,6 +19,10 @@ async function salva(nome, dati) { // 65 byte chiave usa e getta, 12 byte iv, te
 }
 // Codice con cui l'app avvia l'azione "analizza": può solo gestire le azioni di questo repo, e qui viene cifrato come il resto
 const APP = (process.env.APP_KEY || '').trim(); if (APP) await salva('app', { k: APP }); else fs.rmSync(path.join(dir, 'app.bin'), { force: true });
+if (APP && process.env.GITHUB_EVENT_NAME === 'workflow_dispatch') { // avvio a mano: prova il codice su un ramo che non esiste. 422 = codice accettato, e non parte niente
+  const r = await fetch(`https://api.github.com/repos/${process.env.GITHUB_REPOSITORY}/actions/workflows/analizza.yml/dispatches`, { method: 'POST', headers: { Authorization: 'Bearer ' + APP, Accept: 'application/vnd.github+json' }, body: JSON.stringify({ ref: 'ramo-che-non-esiste', inputs: { attivita: '0' } }) }).catch(() => null);
+  console.log('Codice dell\'app:', r?.status === 422 ? 'accettato' : 'rifiutato ' + (r?.status || 'senza risposta'));
+}
 const errore = c => Object.assign(new Error(c), { c });
 const ATTESA = +(process.env.ATTESA || 20000);
 async function chiama(url, opt) { // se Garmin è occupato o non risponde riprova altre due volte

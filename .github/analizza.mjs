@@ -7,10 +7,10 @@ import os from 'node:os';
 import path from 'node:path';
 
 const API = process.env.INTERVALS_API || 'https://intervals.icu/api/v1', CLAUDE = process.env.CLAUDE_CMD || 'claude';
-const ID = (process.env.ATTIVITA || '').trim(), KEY = (process.env.INTERVALS_KEY || '').trim(), TOKEN = (process.env.CLAUDE_CODE_OAUTH_TOKEN || '').replace(/\s+/g, '');
+let ID = (process.env.ATTIVITA || '').trim(), KEY = (process.env.INTERVALS_KEY || '').trim(), TOKEN = (process.env.CLAUDE_CODE_OAUTH_TOKEN || '').replace(/\s+/g, '');
 const TITOLO = 'Commento di Claudio', FATTO = /^\s*Commento di Claudio\s*\n+/i;
 const ferma = m => { console.log(m); process.exit(1) };
-if (!/^i?\d{1,20}$/.test(ID)) ferma('Numero di attività non valido.');
+if (ID !== 'ultima' && !/^i?\d{1,20}$/.test(ID)) ferma('Numero di attività non valido.');
 if (!KEY) ferma('Manca il segreto INTERVALS_KEY.');
 if (!TOKEN) ferma('Manca il segreto CLAUDE_CODE_OAUTH_TOKEN.');
 
@@ -41,6 +41,10 @@ function numeri(x, sport) { // unità già pronte, così Claude non deve convert
   };
 }
 
+if (ID === 'ultima') { // avvio a mano, senza conoscere il numero: la più recente degli ultimi due giorni
+  const g = new Date().toISOString().slice(0, 10), l = await req('/athlete/0/activities?oldest=' + giorno(g, -2) + '&newest=' + giorno(g, 1)).catch(e => ferma(e.message));
+  ID = String((l || []).filter(x => x.type && x.start_date_local).sort((x, y) => x.start_date_local < y.start_date_local ? 1 : -1)[0]?.id || ''); if (!ID) ferma('Nessuna attività recente.');
+}
 const a = await req(`/activity/${ID}`).catch(e => ferma(e.message));
 if (!a?.start_date_local) ferma('Attività non trovata.');
 const giaFatto = async () => testi(await req(`/activity/${ID}/messages`)).some(t => FATTO.test(t));

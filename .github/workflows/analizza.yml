@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       attivita:
-        description: Numero dell'attività su Intervals
+        description: Numero dell'attività su Intervals, oppure ultima
         required: true
         type: string
 permissions:
