@@ -1,5 +1,5 @@
 /* Copia dell'app sul telefono: si apre anche senza rete e si aggiorna da sola. */
-const N = 'spese-8', F = ['./', 'app.css', 'app.js', 'dati.js', 'qr.js', 'franklin.woff2', 'icona-180.png', 'icona-192.png', 'manifest.webmanifest'];
+const N = 'spese-9', F = ['./', 'app.css', 'app.js', 'dati.js', 'qr.js', 'franklin.woff2', 'icona-180.png', 'icona-192.png', 'manifest.webmanifest'];
 addEventListener('install', e => { e.waitUntil(caches.open(N).then(c => c.addAll(F.map(f => new Request(f, { cache: 'reload' })))).then(() => skipWaiting())) });
 addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('spese-') && x !== N).map(x => caches.delete(x)))).then(() => clients.claim())) });
 addEventListener('fetch', e => {
