@@ -435,6 +435,8 @@ const ACT={
 function go(t){tab=['casa','scadenze','spese'].includes(t)?t:'casa';render();scrollTo(0,0)}
 /* senza questo iPhone non mostra che il pulsante è premuto */
 document.addEventListener('touchstart',()=>{},{passive:true});
+/* il bordo sull'elemento attivo serve solo a chi si sposta con il tasto Tab */
+document.addEventListener('keydown',e=>{if(e.key==='Tab')document.documentElement.classList.add('tastiera')});document.addEventListener('pointerdown',()=>document.documentElement.classList.remove('tastiera'));
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act],[data-tab]');if(!b)return;if(b.dataset.tab)return go(b.dataset.tab);if(!ready()&&!/^close$/.test(b.dataset.act))return;ACT[b.dataset.act](b)});
 $('form').addEventListener('submit',e=>{e.preventDefault();const k=ed?.kind,f={nomi:salvaNomi,voci:aggiungiVoce,fissa:salvaFissa,bolletta:()=>salvaBolletta(),incolla:aggiungiTutte,edbol:()=>salvaBolletta()}[k];if(f)f();else if(ed&&!ed.sola)save()});$('form').addEventListener('change',e=>{if(e.target.id==='f-file')scegliFile(e.target.files[0])});$('form').addEventListener('input',()=>{const e=$('ferr');if(e)e.textContent='';split();if($('f-testo')?.value.includes(';'))foglioIncolla($('f-testo').value)});
 $('vista').addEventListener('close',()=>{aperto?.url.forEach(u=>URL.revokeObjectURL(u));aperto=null;$('vista').innerHTML=''});
