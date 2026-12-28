@@ -216,7 +216,7 @@ async function arrivi(){
    const x=doppia(v,m,d);
    if(x?.pdf)continue;
    if(x)db.doc((x.next?'ricorrenti/':'spese/')+x.id).update({pdf});
-   else db.doc('ricorrenti/arr-'+f.id).set({cat:v.c,desc:v.mia?v.r.desc||'':'',amount:m,next:d,day:+d.slice(8),every:0,bolletta:true,paidBy:'a',shareA:S.share,...(v.mia?{voce:v.k}:{}),pdf});
+   else db.doc('ricorrenti/arr-'+f.id).set({...nuovaBolletta(v,m,d),pdf});
   }
   nuove.push(v.nome);
  }}catch(e){console.warn('arrivi',e?.code||e)}
@@ -231,8 +231,14 @@ const bottoneFile=v=>v.pdf?`<button type="button" class="tenue file" data-act="v
 const rifaiFile=()=>{if($('alleg')){$('alleg').innerHTML=bottoneFile(ed.v);if($('alleg').matches('div'))$('alleg').className=ed.v.pdf?'pieno':''}};
 function scegliFile(f){
  if(!f)return;const er=t=>{$('ferr').textContent=t};
- if(!TIPI[f.type])return er('Scegli un PDF o una foto.');if(f.size>10e6)return er('Il file supera 10 MB.');
- er('');if(ed.v.id)allega(ed.v.id,f);else{ed.file=f;ed.nuovo??=2;rifaiFile()}
+ const no=fileBuono(f);if(no)return er(no);
+ er('');if(ed.v.id)allega(ed.v.id,f);else{ed.file=f;ed.nuovo??=2;rifaiFile();if(!ed.v.amt)riempi(f)}
+}
+/* File scelto prima dei numeri: li scrive l'app, se nel frattempo non li ha scritti nessuno. */
+async function riempi(f){
+ const q=ed;$('ferr').textContent='Leggo il file…';let l=null;try{l=await leggiFile(f)}catch(e){console.warn('lettura',e)}
+ if(ed!==q)return;$('ferr').textContent='';if(!l)return;
+ if(l.importo&&!q.v.amt){q.v.amt=inp(l.importo);cifra()}if(l.data&&!$('f-date').value)$('f-date').value=l.data;
 }
 /* La bolletta può diventare una spesa mentre il file sale: la cerco quando ha finito. */
 const dove=id=>{const r=R.find(x=>x.id===id),e=E.find(x=>x.id===id||x.id.startsWith(id+'-'));return r?['ricorrenti/'+id,r]:e?['spese/'+e.id,e]:[]};
@@ -246,6 +252,36 @@ async function allega(id,f){
  }catch(e){errore=e?.code==='muto'?'File non caricato: manca il collegamento.':'File non caricato.'}
  inCorso.delete(id);if(qui()){rifaiFile();if(errore)$('ferr').textContent=errore+' Riprova.'}else if(errore)toast(errore,()=>{allega(id,f)},'Riprova');
 }
+const apriPdf=async data=>{const pdf=await import('./pdf.js');pdf.GlobalWorkerOptions.workerSrc=new URL('pdf-lavoro.js',location.href).href;return pdf.getDocument({data,isEvalSupported:false})};
+/* Carica il PDF: l'app legge voce, importo e scadenza, li mostra e salva solo dopo la conferma. */
+const leggiFile=async f=>(await import('./lettura.js')).leggiBolletta(f,apriPdf);
+const fileBuono=f=>!TIPI[f.type]?'Scegli un PDF o una foto.':f.size>10e6?'Il file supera 10 MB.':'';
+async function caricaBolletta(f){
+ if(!f)return;const no=fileBuono(f);if(no)return $('ferr').textContent=no;
+ foglio('leggo',{},capo('','Leggo la bolletta…',f.type==='application/pdf'?'Se è una scansione ci vuole un po’ di più.':'Una foto richiede qualche secondo.')+'<div class="attesa" role="status" aria-label="Lettura in corso"></div>');
+ const q=ed;let l={voce:'',importo:0,data:''},guasto=false;try{l=await leggiFile(f)}catch(e){guasto=true;console.warn('lettura',e)}
+ if(ed===q)foglioLetta(f,l,l.voce?voci().find(v=>v.c===l.voce&&!v.mia):null,guasto);
+}
+function foglioLetta(f,l,v,guasto){
+ if(!v){
+  foglio('letta',{},capo('',guasto?'Non riesco a leggerla':'Che bolletta è?',guasto?'Scegli la voce e scrivi tu importo e scadenza: il file resta allegato.':'Non ho riconosciuto la voce.')+`<div class="scelta">${voci().filter(v=>!v.fissa).map(v=>`<button type="button" data-act="voceLetta" data-k="${esc(v.k)}">${ic(v.c)}<b>${esc(v.nome)}</b></button>`).join('')}</div>`);
+  ed.scegli=v=>foglioLetta(f,l,v,guasto);return;
+ }
+ const m=l.importo,d=l.data;
+ if(!v.fissa&&!(m&&d)){ACT.bolletta({dataset:{k:v.k}});ed.v.amt=inp(m);ed.file=f;$('f-date').value=d;ed.nuovo=2;cifra();rifaiFile();$('ferr').textContent=m||d?`Non trovo ${m?'la scadenza':'l’importo'}: controlla e completa.`:'Non trovo importo e scadenza: scrivili tu.';return}
+ /* affitto e fibra: il file va sul mese giusto; per le altre, sulla bolletta con la stessa scadenza se c'è già */
+ const x=v.fissa?d&&(storia(v).find(e=>e.date.slice(0,7)===d.slice(0,7))||(v.r&&v.r.next.slice(0,7)===d.slice(0,7)?v.r:null)):doppia(v,m,d),nuova=!x&&(!v.fissa||!v.r&&m&&d);
+ const nota=x?x.pdf?'C’è già, con il suo PDF.':`C’è già${x.amount===m?'':', ma con '+eur(x.amount)}: aggiungo solo il PDF.`:nuova?v.fissa?'Si ripeterà ogni mese.':inBanca({cat:v.c})?'Addebito automatico.':'Da pagare a mano.':'Non trovo il mese di questa bolletta tra quelli registrati.';
+ foglio('letta',{},capo(v.c,esc(v.nome),'Letta dal file: controlla che sia giusta')+`<div class="letta"><b>${m?eur(m):'–'}</b><p>${d?cap(quando(d))+(d.slice(0,4)===today().slice(0,4)?'':' '+d.slice(0,4)):'Scadenza non trovata'}</p></div><p class="mut" style="text-align:center">${nota}</p>`
+  +(x&&!x.pdf?'<button type="button" class="main grosso" data-act="confermaLetta">Allega il PDF</button>':nuova?'<button type="button" class="main grosso" data-act="confermaLetta">Conferma</button>':'<button type="button" class="tenue grosso" data-act="close">Chiudi</button>')
+  +(nuova&&!v.fissa?'<button type="button" class="tenue grosso" data-act="correggiLetta">Modifica</button>':''));
+ ed.correggi=()=>{ACT.bolletta({dataset:{k:v.k}});ed.v.amt=inp(m);ed.file=f;ed.nuovo=2;$('f-date').value=d;cifra();rifaiFile()};
+ ed.conferma=async()=>{
+  const id=x?x.id:nuovoId();$('dlg').close();
+  if(!x&&!await run(()=>db.doc('ricorrenti/'+id).set(v.fissa?{cat:v.c,desc:'',paidBy:'a',shareA:S.share,every:1,auto:true,amount:m,next:d,day:+d.slice(8)}:nuovaBolletta(v,m,d))))return;
+  toast(x?'Carico il PDF…':`${v.nome} ${eur(m)}, scade ${ildi(d)}`);allega(id,f);
+ };
+}
 let aperto=null;
 async function vediFile(t){
  const v=t?.dataset.id?[...R,...E].find(x=>x.id===t.dataset.id):ed?.v;if(!v?.pdf)return;const {id,nome,tipo}=v.pdf,q=aperto={url:[],id:v.id},d=$('vista');
@@ -256,8 +292,7 @@ async function vediFile(t){
   const b=await Dati.apriFile(id);if(!mia())return;
   q.f=new File([b],nome,{type:tipo});d.querySelector('[data-act=condividi]').disabled=false;
   if(tipo!=='application/pdf'){P.innerHTML='';return immagine(q.f,nome)}
-  const pdf=await import('./pdf.js');pdf.GlobalWorkerOptions.workerSrc=new URL('pdf-lavoro.js',location.href).href;
-  const lavoro=pdf.getDocument({data:b,isEvalSupported:false}),D=await lavoro.promise;
+  const lavoro=await apriPdf(b),D=await lavoro.promise;
   try{for(let n=1;n<=D.numPages&&mia();n++){
    const g=await D.getPage(n),l=g.getViewport({scale:1}).width,vp=g.getViewport({scale:1600/l}),c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;
    await g.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;const j=await new Promise(ok=>c.toBlob(ok,'image/jpeg',.88));c.width=0;if(!mia())return;
@@ -285,9 +320,10 @@ async function salvaFissa(){
  q.busy=true;const n={cat:v.cat,desc:r?.desc||'',paidBy:r?.paidBy||'a',shareA:r?.shareA??S.share,every:+r?.every||1,auto:true,amount:m,next:v.date,day:r&&r.next===v.date?r.day:+v.date.slice(8),...(r?.pdf?{pdf:r.pdf}:{})};
  $('dlg').close();if(await run(()=>db.doc('ricorrenti/'+(r?r.id:nuovoId())).set(n)))toast('Salvato');
 }
+const nuovaBolletta=(v,m,d)=>({cat:v.c,desc:v.mia?v.r.desc||'':'',amount:m,next:d,day:+d.slice(8),every:0,bolletta:true,paidBy:'a',shareA:S.share,...(v.mia?{voce:v.k}:{})});
 /* Il pulsante Bolletta: quale voce, oppure il testo preparato da Claude. */
 function foglioQuale(){
- foglio('quale',{},capo('','Quale bolletta?')+`<div class="scelta">${voci().filter(v=>!v.fissa).map(v=>`<button type="button" data-act="bolletta" data-k="${esc(v.k)}">${ic(v.c)}<b>${esc(v.nome)}</b></button>`).join('')}</div><button type="button" class="tenue grosso incolla" data-act="incolla">${icona('M8 5H5v16h14V5h-3M8 3h8v5H8z')}Incolla da Claude</button><button type="button" class="link" data-act="gestisci">Aggiungi o togli una voce</button>`);
+ foglio('quale',{},capo('','Aggiungi una bolletta')+(Dati.file()?`<label class="file carica">${icona(GRAFFA)}<span>Carica il PDF</span><input id="f-leggi" type="file" accept="application/pdf,image/jpeg,image/png" aria-label="Carica il PDF della bolletta"></label><p class="mut">L’app legge importo e scadenza. Oppure scrivili tu:</p>`:'')+`<p class="err" id="ferr" role="alert"></p><div class="scelta">${voci().filter(v=>!v.fissa).map(v=>`<button type="button" data-act="bolletta" data-k="${esc(v.k)}">${ic(v.c)}<b>${esc(v.nome)}</b></button>`).join('')}</div><button type="button" class="tenue grosso incolla" data-act="incolla">${icona('M8 5H5v16h14V5h-3M8 3h8v5H8z')}Incolla da Claude</button><button type="button" class="link" data-act="gestisci">Aggiungi o togli una voce</button>`);
 }
 /* Una bolletta per riga: voce; importo; scadenza (gg/mm/aaaa). */
 function leggi(testo){
@@ -307,7 +343,7 @@ function foglioIncolla(testo){
 async function incolla(){let t='';try{t=await navigator.clipboard.readText()}catch{}if(ed?.kind==='quale')foglioIncolla(t)}
 async function aggiungiTutte(){
  const a=ed.v.ok||[];if(!a.length||ed.busy)return;ed.busy=true;$('dlg').close();
- if(await run(async()=>{for(const {v,m,d} of a)await db.doc('ricorrenti/'+nuovoId()).set({cat:v.c,desc:v.mia?v.r.desc||'':'',amount:m,next:d,day:+d.slice(8),every:0,bolletta:true,paidBy:'a',shareA:S.share,...(v.mia?{voce:v.k}:{})})}))toast(a.length===1?'Bolletta aggiunta':a.length+' bollette aggiunte');
+ if(await run(async()=>{for(const {v,m,d} of a)await db.doc('ricorrenti/'+nuovoId()).set(nuovaBolletta(v,m,d))}))toast(a.length===1?'Bolletta aggiunta':a.length+' bollette aggiunte');
 }
 /* Quali voci avere in Casa. */
 function foglioVoci(){
@@ -416,6 +452,7 @@ const ACT={
  vediVoce(){const v=trova(ed.v.k);v&&foglioVoce(v)},fissa(){const v=trova(ed.v.k);v&&foglioFissa(v)},giaPagata(){salvaBolletta(true)},eliminaBolletta,
  apriBolletta(b){const r=R.find(x=>x.id===b.dataset.id);r&&foglioDettaglio(r)},
  pagata(b){const r=R.find(x=>x.id===b.dataset.id);if($('dlg').open)$('dlg').close();r&&paga(r)},
+ voceLetta(b){const v=trova(b.dataset.k);v&&ed.scegli?.(v)},confermaLetta(){ed.conferma?.()},correggiLetta(){ed.correggi?.()},
  vediFile,condividi,togliFile,chiudiFile(){$('vista').close()},scriptVecchio(){$('ferr').textContent='Per allegare le bollette va aggiornato lo script su Google, una volta sola. Dal Mac apri loripavesi00.github.io/spese/aggiorna.html e segui i passi.'},
  quale:foglioQuale,incolla,gestisci:foglioVoci,togliVoce(b){togliVoce(b.dataset.k)},async rimetti(b){if(await run(()=>casa({tolte:(S.tolte||[]).filter(c=>c!==b.dataset.c)})))foglioVoci()},
  impost,nomi:fogliNomi,
@@ -438,7 +475,7 @@ document.addEventListener('touchstart',()=>{},{passive:true});
 /* il bordo sull'elemento attivo serve solo a chi si sposta con il tasto Tab */
 document.addEventListener('keydown',e=>{if(e.key==='Tab')document.documentElement.classList.add('tastiera')});document.addEventListener('pointerdown',()=>document.documentElement.classList.remove('tastiera'));
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act],[data-tab]');if(!b)return;if(b.dataset.tab)return go(b.dataset.tab);if(!ready()&&!/^close$/.test(b.dataset.act))return;ACT[b.dataset.act](b)});
-$('form').addEventListener('submit',e=>{e.preventDefault();const k=ed?.kind,f={nomi:salvaNomi,voci:aggiungiVoce,fissa:salvaFissa,bolletta:()=>salvaBolletta(),incolla:aggiungiTutte,edbol:()=>salvaBolletta()}[k];if(f)f();else if(ed&&!ed.sola)save()});$('form').addEventListener('change',e=>{if(e.target.id==='f-file')scegliFile(e.target.files[0])});$('form').addEventListener('input',()=>{const e=$('ferr');if(e)e.textContent='';split();if($('f-testo')?.value.includes(';'))foglioIncolla($('f-testo').value)});
+$('form').addEventListener('submit',e=>{e.preventDefault();const k=ed?.kind,f={nomi:salvaNomi,voci:aggiungiVoce,fissa:salvaFissa,bolletta:()=>salvaBolletta(),incolla:aggiungiTutte,edbol:()=>salvaBolletta()}[k];if(f)f();else if(ed&&!ed.sola)save()});$('form').addEventListener('change',e=>{if(e.target.id==='f-file')scegliFile(e.target.files[0]);if(e.target.id==='f-leggi')caricaBolletta(e.target.files[0])});$('form').addEventListener('input',()=>{const e=$('ferr');if(e)e.textContent='';split();if($('f-testo')?.value.includes(';'))foglioIncolla($('f-testo').value)});
 $('vista').addEventListener('close',()=>{aperto?.url.forEach(u=>URL.revokeObjectURL(u));aperto=null;$('vista').innerHTML=''});
 $('dlg').addEventListener('close',()=>{if(!$('dlg').open)ed=null});
 /* dal Mac l'importo si scrive anche con la tastiera */

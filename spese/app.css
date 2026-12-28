@@ -84,3 +84,4 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 @media(max-width:700px){#vista{width:100vw}#vista[open]{height:calc(100dvh - env(safe-area-inset-top) - 10px);padding-inline:12px}}
 body:has(dialog[open]){overflow:hidden}button:active{opacity:.7}
 .letta{text-align:center}.letta b{display:block;font-size:clamp(44px,14vw,60px);line-height:1.1;font-weight:800;letter-spacing:-.02em;white-space:nowrap}.letta p{color:var(--mut)}div#alleg .file{min-height:58px;font-size:18px;font-weight:800;border-radius:14px}#alleg.pieno .file{background:var(--teal);color:#fff}
+.carica{background:var(--btn);color:#fff;min-height:58px;font-size:18px;font-weight:800;border-radius:14px}.attesa{width:44px;height:44px;margin:14px auto 22px;border-radius:50%;border:4px solid var(--line);border-top-color:var(--bar);animation:gira 1s linear infinite}@keyframes gira{to{transform:rotate(1turn)}}

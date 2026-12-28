@@ -1,3 +1,4 @@
 qr.js: QR Code Generator for JavaScript, Copyright (c) 2009 Kazuhiko Arase, licenza MIT (http://www.opensource.org/licenses/mit-license.php).
 franklin.woff2: Libre Franklin, Copyright 2020 The Libre Franklin Project Authors (https://github.com/impallari/Libre-Franklin), SIL Open Font License 1.1 (https://openfontlicense.org).
 pdf.js e pdf-lavoro.js: PDF.js 4.10.38, Copyright 2024 Mozilla Foundation, licenza Apache 2.0 (testo in LICENZA-pdf.txt).
+ocr/: Tesseract.js 7.0.0 e tesseract.js-core 7.0.0, licenza Apache 2.0 (testo in ocr/LICENZA.txt); ita.traineddata, dati di Tesseract OCR, licenza Apache 2.0. lavoro.js contiene anche regenerator-runtime (MIT, Facebook), buffer (MIT, Feross Aboukhadijeh), ieee754 (BSD-3-Clause, Feross Aboukhadijeh) e zlib.js (MIT, imaya).
