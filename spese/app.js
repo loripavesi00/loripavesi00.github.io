@@ -49,7 +49,7 @@ const sua=(v,x)=>{const mie=voci().filter(m=>m.mia),di=m=>x.voce===m.k||x.recId=
 const sue=v=>bollette().filter(b=>sua(v,b)),storia=v=>E.filter(e=>sua(v,e)).sort((x,y)=>x.date<y.date?1:-1);
 /* La stessa bolletta c'è già? Per scadenza, oppure per importo se una delle due è stata scritta senza scadenza. */
 const vicine=(a,b)=>Math.abs(pd(a)-pd(b))<45*864e5;
-const doppia=(v,m,d,spesa)=>sue(v).find(b=>spesa?b.amount===m&&vicine(b.next,d):b.next===d)||storia(v).find(e=>e.due===d||e.amount===m&&vicine(e.date,d)&&(spesa||!e.due));
+const doppia=(v,m,d,spesa)=>sue(v).find(b=>b.next===d&&b.amount===m)||storia(v).find(e=>e.due===d&&e.amount===m)||sue(v).find(b=>spesa?b.amount===m&&vicine(b.next,d):b.next===d)||storia(v).find(e=>e.due===d||e.amount===m&&vicine(e.date,d)&&(spesa||!e.due));
 /* Il primo Salva avvisa, il secondo salva comunque. */
 const avvisata=(q,v,m,d,spesa)=>{
  const x=v&&q.sicuro!==m+d&&doppia(v,m,d,spesa);if(!x)return false;
@@ -198,29 +198,35 @@ async function eliminaBolletta(){
  const b=R.find(r=>r.id===ed.v.id);$('dlg').close();if(!b)return;
  if(await run(()=>b.bolletta?db.doc('ricorrenti/'+b.id).delete():db.doc('ricorrenti/'+b.id).update({next:'',every:0,pdf:null})))toast('Bolletta eliminata',()=>db.doc('ricorrenti/'+b.id).set(strip(b)));
 }
-/* I PDF che Claude mette in Drive, con nome "voce; importo; aaaa-mm-gg": li collego alla bolletta con quella scadenza, o la creo.
+/* I PDF che Claude mette in Drive, con nome "voce; importo; aaaa-mm-gg" e in più "; pagata" per quelle vecchie: li collego alla bolletta con quella scadenza, o la creo.
    Un file si archivia solo al giro dopo, quando la bolletta che lo contiene è già salvata su Google. L'id nasce dal file: due telefoni insieme non la doppiano. */
 let prossimo=0,cerco=false;
 async function arrivi(){
- if(cerco||!ready()||nomi===null||Date.now()<prossimo)return;cerco=true;prossimo=Date.now()+12e4;const nuove=[];
+ if(cerco||!ready()||nomi===null||Date.now()<prossimo)return;cerco=true;prossimo=Date.now()+12e4;const nuove=[],finiti=[];let tolti=false;
  try{for(const f of await Dati.arrivi()){
-  if([...R,...E].some(x=>x.pdf?.id===f.id)){await Dati.archivia(f.id);continue}
-  const [n='',a='',d='']=f.nome.replace(/\.\w+$/,'').split(';').map(x=>x.trim()),m=money(a),v=voci().find(v=>v.nome.toLowerCase()===n.toLowerCase());
+  if([...R,...E].some(x=>x.pdf?.id===f.id)){finiti.push(f.id);continue}
+  const [n='',a='',d='',p='']=f.nome.replace(/\.\w+$/,'').split(';').map(x=>x.trim()),m=money(a),v=voci().find(v=>v.nome.toLowerCase()===n.toLowerCase());
   if(!v||!(m>0)||!/^\d{4}-\d\d-\d\d$/.test(d)||iso(pd(d))!==d||!TIPI[f.tipo])continue;
   const pdf={id:f.id,nome:`${d} ${v.nome}.${TIPI[f.tipo]}`,tipo:f.tipo};
   if(v.fissa){
    /* una volta al mese: il PDF va sulla spesa di quel mese o, prima dell'addebito, sulla voce, che poi lo passa alla spesa */
-   const e=storia(v).find(e=>!e.pdf&&e.date.slice(0,7)===d.slice(0,7));
-   if(e)db.doc('spese/'+e.id).update({pdf});else if(v.r&&!v.r.pdf&&v.r.next.slice(0,7)===d.slice(0,7))db.doc('ricorrenti/'+v.r.id).update({pdf});else if(!v.r&&v.c==='fibra')db.doc('ricorrenti/arr-'+f.id).set({cat:v.c,desc:'',paidBy:'a',shareA:S.share,every:1,auto:true,amount:m,next:d,day:+d.slice(8),pdf});else continue;
+   const u=storia(v).find(e=>e.date.slice(0,7)===d.slice(0,7)),e=u&&!u.pdf?u:null;
+   if(u&&!e){finiti.push(f.id);continue}
+   if(e)db.doc('spese/'+e.id).update({pdf});else if(p==='pagata')db.doc('spese/arr-'+f.id).set({...giaPagata(v,m,d),pdf});else if(v.r&&!v.r.pdf&&v.r.next.slice(0,7)===d.slice(0,7))db.doc('ricorrenti/'+v.r.id).update({pdf});else if(!v.r&&v.c==='fibra')db.doc('ricorrenti/arr-'+f.id).set({cat:v.c,desc:'',paidBy:'a',shareA:S.share,every:1,auto:true,amount:m,next:d,day:+d.slice(8),pdf});else continue;
   }else{
-   const x=doppia(v,m,d);
-   if(x?.pdf)continue;
+   /* stessa scadenza ma altro importo, e quella ha già il suo PDF: è un'altra bolletta */
+   let x=doppia(v,m,d);if(x?.pdf&&x.amount!==m)x=null;
+   if(x?.pdf){finiti.push(f.id);continue}
    if(x)db.doc((x.next?'ricorrenti/':'spese/')+x.id).update({pdf});
+   else if(p==='pagata')db.doc('spese/arr-'+f.id).set({...giaPagata(v,m,d),pdf});
    else db.doc('ricorrenti/arr-'+f.id).set({...nuovaBolletta(v,m,d),pdf});
   }
   nuove.push(v.nome);
- }}catch(e){console.warn('arrivi',e?.code||e)}
- cerco=false;if(nuove.length){prossimo=0;toast('Da Claude: '+nuove.join(', '))}
+ }
+ while(finiti.length){await Promise.all(finiti.splice(0,5).map(Dati.archivia));tolti=true}
+ }catch(e){console.warn('arrivi',e?.code||e)}
+ cerco=false;if(nuove.length||tolti)prossimo=0;if(tolti&&!nuove.length)setTimeout(arrivi,300);
+ if(nuove.length)toast('Da Claude: '+(nuove.length>4?nuove.length+' bollette':nuove.join(', ')));
 }
 /* L'allegato sta in Drive: nella bolletta, e poi nella spesa, restano solo id, nome e tipo del file. */
 const TIPI={'application/pdf':'pdf','image/jpeg':'jpg','image/png':'png'};
@@ -270,16 +276,17 @@ function foglioLetta(f,l,v,guasto){
  const m=l.importo,d=l.data;
  if(!v.fissa&&!(m&&d)){ACT.bolletta({dataset:{k:v.k}});ed.v.amt=inp(m);ed.file=f;$('f-date').value=d;ed.nuovo=2;cifra();rifaiFile();$('ferr').textContent=m||d?`Non trovo ${m?'la scadenza':'l’importo'}: controlla e completa.`:'Non trovo importo e scadenza: scrivili tu.';return}
  /* affitto e fibra: il file va sul mese giusto; per le altre, sulla bolletta con la stessa scadenza se c'è già */
- const x=v.fissa?d&&(storia(v).find(e=>e.date.slice(0,7)===d.slice(0,7))||(v.r&&v.r.next.slice(0,7)===d.slice(0,7)?v.r:null)):doppia(v,m,d),nuova=!x&&(!v.fissa||!v.r&&m&&d);
- const nota=x?x.pdf?'C’è già, con il suo PDF.':`C’è già${x.amount===m?'':', ma con '+eur(x.amount)}: aggiungo solo il PDF.`:nuova?v.fissa?'Si ripeterà ogni mese.':inBanca({cat:v.c})?'Addebito automatico.':'Da pagare a mano.':'Non trovo il mese di questa bolletta tra quelli registrati.';
+ const x=v.fissa?d&&(storia(v).find(e=>e.date.slice(0,7)===d.slice(0,7))||(v.r&&v.r.next.slice(0,7)===d.slice(0,7)?v.r:null)):doppia(v,m,d),vecchia=!x&&m&&d&&d<=today()&&(v.fissa||!inBanca({cat:v.c})),nuova=!x&&(!v.fissa||vecchia||!v.r&&m&&d);
+ const nota=x?x.pdf?'C’è già, con il suo PDF.':`C’è già${x.amount===m?'':', ma con '+eur(x.amount)}: aggiungo solo il PDF.`:vecchia&&v.fissa?'La registro come già pagata.':nuova?v.fissa?'Si ripeterà ogni mese.':inBanca({cat:v.c})?'Addebito automatico.':'Da pagare a mano.':'Non trovo il mese di questa bolletta tra quelli registrati.';
  foglio('letta',{},capo(v.c,esc(v.nome),'Letta dal file: controlla che sia giusta')+`<div class="letta"><b>${m?eur(m):'–'}</b><p>${d?cap(quando(d))+(d.slice(0,4)===today().slice(0,4)?'':' '+d.slice(0,4)):'Scadenza non trovata'}</p></div><p class="mut" style="text-align:center">${nota}</p>`
-  +(x&&!x.pdf?'<button type="button" class="main grosso" data-act="confermaLetta">Allega il PDF</button>':nuova?'<button type="button" class="main grosso" data-act="confermaLetta">Conferma</button>':'<button type="button" class="tenue grosso" data-act="close">Chiudi</button>')
+  +(x&&!x.pdf?'<button type="button" class="main grosso" data-act="confermaLetta">Allega il PDF</button>':nuova?`<button type="button" class="main grosso" data-act="confermaLetta">${vecchia&&!v.fissa?'Da pagare':'Conferma'}</button>${vecchia&&!v.fissa?'<button type="button" class="tenue grosso" data-act="pagataLetta">Già pagata</button>':''}`:'<button type="button" class="tenue grosso" data-act="close">Chiudi</button>')
   +(nuova&&!v.fissa?'<button type="button" class="tenue grosso" data-act="correggiLetta">Modifica</button>':''));
  ed.correggi=()=>{ACT.bolletta({dataset:{k:v.k}});ed.v.amt=inp(m);ed.file=f;ed.nuovo=2;$('f-date').value=d;cifra();rifaiFile()};
- ed.conferma=async()=>{
+ ed.conferma=async pagata=>{
+  pagata=pagata===true||vecchia&&v.fissa;
   const id=x?x.id:nuovoId();$('dlg').close();
-  if(!x&&!await run(()=>db.doc('ricorrenti/'+id).set(v.fissa?{cat:v.c,desc:'',paidBy:'a',shareA:S.share,every:1,auto:true,amount:m,next:d,day:+d.slice(8)}:nuovaBolletta(v,m,d))))return;
-  toast(x?'Carico il PDF…':`${v.nome} ${eur(m)}, scade ${ildi(d)}`);allega(id,f);
+  if(!x&&!await run(()=>pagata?db.doc('spese/'+id).set(giaPagata(v,m,d)):db.doc('ricorrenti/'+id).set(v.fissa?{cat:v.c,desc:'',paidBy:'a',shareA:S.share,every:1,auto:true,amount:m,next:d,day:+d.slice(8)}:nuovaBolletta(v,m,d))))return;
+  toast(x?'Carico il PDF…':`${v.nome} ${eur(m)}, ${pagata?'registrata':'scade'} ${ildi(d)}`);allega(id,f);
  };
 }
 let aperto=null;
@@ -321,6 +328,8 @@ async function salvaFissa(){
  $('dlg').close();if(await run(()=>db.doc('ricorrenti/'+(r?r.id:nuovoId())).set(n)))toast('Salvato');
 }
 const nuovaBolletta=(v,m,d)=>({cat:v.c,desc:v.mia?v.r.desc||'':'',amount:m,next:d,day:+d.slice(8),every:0,bolletta:true,paidBy:'a',shareA:S.share,...(v.mia?{voce:v.k}:{})});
+/* Una bolletta vecchia, già pagata: spesa alla data di scadenza, senza passare tra quelle da pagare. */
+const giaPagata=(v,m,d)=>({cat:v.c,desc:v.mia?v.r.desc||'':'',amount:m,date:d,due:d,paidBy:'a',shareA:S.share,ts:pd(d).getTime(),...(v.mia?{voce:v.k}:{}),...(v.fissa&&v.r?{recId:v.r.id}:{})});
 /* Il pulsante Bolletta: quale voce, oppure il testo preparato da Claude. */
 function foglioQuale(){
  foglio('quale',{},capo('','Aggiungi una bolletta')+(Dati.file()?`<label class="file carica">${icona(GRAFFA)}<span>Carica il PDF</span><input id="f-leggi" type="file" accept="application/pdf,image/jpeg,image/png" aria-label="Carica il PDF della bolletta"></label><p class="mut">L’app legge importo e scadenza. Oppure scrivili tu:</p>`:'')+`<p class="err" id="ferr" role="alert"></p><div class="scelta">${voci().filter(v=>!v.fissa).map(v=>`<button type="button" data-act="bolletta" data-k="${esc(v.k)}">${ic(v.c)}<b>${esc(v.nome)}</b></button>`).join('')}</div><button type="button" class="tenue grosso incolla" data-act="incolla">${icona('M8 5H5v16h14V5h-3M8 3h8v5H8z')}Incolla da Claude</button><button type="button" class="link" data-act="gestisci">Aggiungi o togli una voce</button>`);
@@ -452,7 +461,7 @@ const ACT={
  vediVoce(){const v=trova(ed.v.k);v&&foglioVoce(v)},fissa(){const v=trova(ed.v.k);v&&foglioFissa(v)},giaPagata(){salvaBolletta(true)},eliminaBolletta,
  apriBolletta(b){const r=R.find(x=>x.id===b.dataset.id);r&&foglioDettaglio(r)},
  pagata(b){const r=R.find(x=>x.id===b.dataset.id);if($('dlg').open)$('dlg').close();r&&paga(r)},
- voceLetta(b){const v=trova(b.dataset.k);v&&ed.scegli?.(v)},confermaLetta(){ed.conferma?.()},correggiLetta(){ed.correggi?.()},
+ voceLetta(b){const v=trova(b.dataset.k);v&&ed.scegli?.(v)},confermaLetta(){ed.conferma?.()},pagataLetta(){ed.conferma?.(true)},correggiLetta(){ed.correggi?.()},
  vediFile,condividi,togliFile,chiudiFile(){$('vista').close()},scriptVecchio(){$('ferr').textContent='Per allegare le bollette va aggiornato lo script su Google, una volta sola. Dal Mac apri loripavesi00.github.io/spese/aggiorna.html e segui i passi.'},
  quale:foglioQuale,incolla,gestisci:foglioVoci,togliVoce(b){togliVoce(b.dataset.k)},async rimetti(b){if(await run(()=>casa({tolte:(S.tolte||[]).filter(c=>c!==b.dataset.c)})))foglioVoci()},
  impost,nomi:fogliNomi,
