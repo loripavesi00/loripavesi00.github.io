@@ -8,7 +8,7 @@
     setTimeout(() => b.textContent = 'Copia lo script', 4000);
   };
   /* controlla l'indirizzo dello script e, se risponde, prepara il QR per l'iPhone */
-  $('prova').onclick = async () => {
+  if ($('prova')) $('prova').onclick = async () => {
     const s = $('url').value.trim(), id = s.match(/\/s\/([\w-]{40,})\/exec/)?.[1]; $('qr').innerHTML = '';
     if (!id) return di(/\/dev\b/.test(s) ? 'Questo è l’indirizzo di prova (/dev). Serve quello che termina con /exec.' : /\/edit|\/home/.test(s) ? 'Questo è l’indirizzo del progetto. Serve l’URL dell’app web, che termina con /exec.' : 'Questo indirizzo non è completo. Deve terminare con /exec.');
     di('Controllo…'); $('prova').disabled = true; let r;

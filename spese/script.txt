@@ -1,6 +1,7 @@
 /**
  * Dati dell'app "Spese di casa". Gira nel tuo account Google e salva tutto in un foglio Google che crea lui:
- * "Spese di casa (dati app)". Non legge e non tocca nessun altro file.
+ * "Spese di casa (dati app)". Le bollette allegate vanno in una cartella di Drive che crea lui: "Bollette (app Spese di casa)".
+ * Google chiede il permesso per tutto Drive, ma lo script apre solo quel foglio e i file di quella cartella.
  *
  * L'indirizzo dell'app web (quello che finisce con /exec) è la chiave: chi ce l'ha può vedere e cambiare le spese,
  * quindi dallo solo a chi divide le spese con te. Per annullarlo, archivia il deployment e creane uno nuovo.
@@ -8,8 +9,15 @@
 const PERCORSO = /^(spese|ricorrenti|rimborsi|impostazioni)\/[\w-]{1,80}$/;
 const memoria = () => PropertiesService.getScriptProperties();
 
-/* Da eseguire una volta dall'editor: chiede il permesso e crea il foglio. */
-function prepara() { Logger.log('Tutto pronto. I dati stanno in questo foglio: ' + foglio().getParent().getUrl()); }
+/* Da eseguire dall'editor la prima volta e dopo ogni aggiornamento: chiede i permessi e crea il foglio e la cartella, se mancano. */
+function prepara() { Logger.log('Tutto pronto. I dati stanno in questo foglio: ' + foglio().getParent().getUrl() + ' e le bollette in questa cartella: ' + cartella().getUrl()); }
+
+function cartella() {
+  const id = memoria().getProperty('cartella');
+  if (id) try { const c = DriveApp.getFolderById(id); if (!c.isTrashed()) return c; } catch (e) { console.warn('cartella non trovata, ne creo una nuova'); }
+  const c = DriveApp.createFolder('Bollette (app Spese di casa)'); memoria().setProperty('cartella', c.getId()); return c;
+}
+const TIPI = ['application/pdf', 'image/jpeg', 'image/png'];
 
 function foglio() {
   const id = memoria().getProperty('foglio'); if (id) return SpreadsheetApp.openById(id).getSheets()[0];
@@ -23,10 +31,11 @@ function leggi(s) {
   return o;
 }
 const rev = () => memoria().getProperty('rev') || '0';
-const risposta = o => ({ rev: rev(), docs: Object.fromEntries(Object.entries(o).map(([p, x]) => [p, x.d])) });
+/* file: 1 dice all'app che questo script sa conservare gli allegati */
+const risposta = o => ({ file: 1, rev: rev(), docs: Object.fromEntries(Object.entries(o).map(([p, x]) => [p, x.d])) });
 
 const AZIONI = {
-  tutto: q => { const c = LockService.getScriptLock(); c.waitLock(20000); try { return q.rev && q.rev === rev() ? { uguale: true, rev: rev() } : risposta(leggi(foglio())); } finally { c.releaseLock(); } },
+  tutto: q => { const c = LockService.getScriptLock(); c.waitLock(20000); try { return q.rev && q.rev === rev() ? { file: 1, uguale: true, rev: rev() } : risposta(leggi(foglio())); } finally { c.releaseLock(); } },
   scrivi: q => {
     const ops = q.ops; if (!Array.isArray(ops) || !ops.length || ops.length > 100) throw new Error('richiesta non valida');
     ops.forEach(x => { if (!PERCORSO.test(x.p) || !['set', 'upd', 'del'].includes(x.op)) throw new Error('voce non valida'); if (x.op !== 'del' && (!x.d || typeof x.d !== 'object' || Array.isArray(x.d) || JSON.stringify(x.d).length > 4000)) throw new Error('dati non validi'); });
@@ -39,6 +48,19 @@ const AZIONI = {
       if (righe > v.length) s.getRange(v.length + 2, 1, righe - v.length, 3).clearContent();
       SpreadsheetApp.flush(); memoria().setProperty('rev', String(Number(rev()) + 1)); return risposta(o);
     } finally { c.releaseLock(); }
+  },
+  salvaFile: q => {
+    if (!TIPI.includes(q.tipo) || typeof q.dati !== 'string' || !q.dati || q.dati.length > 14e6) throw new Error('file non valido');
+    const nome = String(q.nome || 'Bolletta').replace(/[^\p{L}\p{N} ._-]/gu, ' ').slice(0, 120);
+    return { id: cartella().createFile(Utilities.newBlob(Utilities.base64Decode(q.dati), q.tipo, nome)).getId() };
+  },
+  /* apre solo i file della cartella delle bollette */
+  leggiFile: q => {
+    if (!/^[\w-]{10,100}$/.test(q.id)) throw new Error('file non valido');
+    const f = DriveApp.getFileById(q.id), p = f.getParents(), qui = cartella().getId(); let ok = false;
+    while (p.hasNext()) if (p.next().getId() === qui) ok = true;
+    if (!ok || f.isTrashed()) throw new Error('il file non è più nella cartella delle bollette');
+    return { dati: Utilities.base64Encode(f.getBlob().getBytes()) };
   }
 };
 

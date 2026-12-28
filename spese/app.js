@@ -33,6 +33,7 @@ const daFare=t=>[...R.filter(r=>fissa(r)&&!inBanca(r)),...R.filter(r=>daPagare(r
 const bollette=()=>R.filter(daPagare).sort((x,y)=>x.next<y.next?-1:1);
 const label=e=>e.desc||CATS[cat(e.cat)][0];
 const breve=d=>pd(d).toLocaleDateString('it-IT',{day:'numeric',month:'short'});
+const GRAFFA='M20 11l-8.500 8.500a5 5 0 0 1-7-7L13 4a3.500 3.500 0 0 1 5 5l-8.500 8.500a2 2 0 0 1-3-3L14 7';
 const icona=d=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
 const vicina=(d,t=today())=>d<=iso(new Date(pd(t).getTime()+14*864e5+36e5));
 const quando=(d,t=today())=>d<t?'scaduta '+ildi(d):d===t?'scade oggi':'scade '+ildi(d);
@@ -47,6 +48,7 @@ const trova=k=>voci().find(v=>v.k===k);
 const sua=(v,x)=>{const mie=voci().filter(m=>m.mia),di=m=>x.voce===m.k||x.recId===m.k||x.id===m.k;return v.mia?di(v):v.fissa&&v.r?x.recId===v.k||cat(x.cat)===v.c&&!x.recId:cat(x.cat)===v.c&&!mie.some(di)};
 const sue=v=>bollette().filter(b=>sua(v,b)),storia=v=>E.filter(e=>sua(v,e)).sort((x,y)=>x.date<y.date?1:-1);
 const riga=(c,t,s,n,a)=>`<li><button ${a}>${ic(c)}<span><b>${t}</b><small>${s}</small></span><span class="num">${n}</span></button></li>`;
+const graffa=e=>e.pdf?`<span class="graffa" role="img" aria-label="con allegato">${icona(GRAFFA)}</span>`:'';
 const gruppo=(t,n,r)=>r.length?`<div class="row sp gt"><h2>${t}</h2><span>${n}</span></div><ul class="carta">${r.join('')}</ul>`:'';
 function render(){
  const t=today();
@@ -77,7 +79,7 @@ function scadenze(t){
  B.forEach(b=>metti(b,b.next));const fine=madd(t,2);
  for(const r of R.filter(fissa)){let d=r.next;for(let i=0;i<9&&d.slice(0,7)<=fine;i++){metti(r,d);d=dadd(d,+r.every,r.day)}}
  $('arrivo').innerHTML=Object.keys(per).sort().map(m=>gruppo(cap(mname(m,{month:'long'}))+(m.slice(0,4)===t.slice(0,4)?'':' '+m.slice(0,4)),eur(per[m].reduce((s,x)=>s+x.r.amount,0)),
-  per[m].sort((x,y)=>x.d<y.d?-1:1).map(({r,d})=>riga(r.cat,esc(label(r)),inBanca(r)?`${dname(d)}, automatico`:fissa(r)?`${dname(d)}, bonifico`:cap(quando(d,t)),eur(r.amount),fissa(r)?`data-act="voce" data-k="${esc(r.id)}"`:`data-act="apriBolletta" data-id="${esc(r.id)}"`)))).join('')
+  per[m].sort((x,y)=>x.d<y.d?-1:1).map(({r,d})=>riga(r.cat,esc(label(r))+graffa(r),inBanca(r)?`${dname(d)}, automatico`:fissa(r)?`${dname(d)}, bonifico`:cap(quando(d,t)),eur(r.amount),fissa(r)?`data-act="voce" data-k="${esc(r.id)}"`:`data-act="apriBolletta" data-id="${esc(r.id)}"`)))).join('')
   +(B.length?'':'<div class="carta"><b>Nessuna bolletta in arrivo</b><p>Quando ne ricevi una, in Casa tocca Bolletta e scrivi importo e scadenza.</p><button data-tab="casa">Vai a Casa</button></div>');
 }
 let anno=false,filtro='';
@@ -99,7 +101,7 @@ function list(L=scelte()){
  const chi=w=>`<i class="ava ${w==='b'?'b':''}" aria-hidden="true">${esc(nm(w)[0]?.toUpperCase())}</i>${esc(nm(w))}`,quota=e=>(e.shareA??50)==50?'':`, ${+e.shareA}% ${esc(S.a)}`;
  $('list').innerHTML=Object.entries(g).map(([d,r])=>gruppo(d===t?'Oggi':d===ieri?'Ieri':cap(pd(d).toLocaleDateString('it-IT',{weekday:'long',day:'numeric',...(anno?{month:'long'}:{})})),'',r.map(e=>e.reimb
   ?`<li><button data-act="edreimb" data-id="${esc(e.id)}"><span class="ic">${icona('M4 8h15l-4-4M20 16H5l4 4')}</span><span><b>Rimborso</b><small>Da ${esc(nm(e.from))} a ${esc(nm(e.from==='a'?'b':'a'))}</small></span><span class="num">${eur(e.amount)}</span></button></li>`
-  :riga(e.cat,esc(label(e)),solo(cat(e.cat))?chi(e.paidBy)+quota(e):quota(e).slice(2)||'Metà a testa',eur(e.amount),`data-act="edit" data-id="${esc(e.id)}"`)))).join('');
+  :riga(e.cat,esc(label(e))+graffa(e),solo(cat(e.cat))?chi(e.paidBy)+quota(e):quota(e).slice(2)||'Metà a testa',eur(e.amount),`data-act="edit" data-id="${esc(e.id)}"`)))).join('');
 }
 const radios=(n,o,v)=>o.map(([k,l])=>`<label><input type="radio" name="${n}" id="f-${n}-${k}" value="${k}" ${k===v?'checked':''}>${l}</label>`).join('');
 const TT={new:'Nuova spesa',edit:'Modifica spesa',settle:'Registra rimborso',edreimb:'Modifica rimborso'};
@@ -136,7 +138,7 @@ function foglioBolletta(kind,v){
  ed={kind,v,rap:true};const w=trova(v.k);
  $('form').innerHTML=`${capo(v.cat,esc(v.nome),kind==='edbol'?'Bolletta in arrivo':'Nuova bolletta')}
  <output id="cifra" aria-label="Importo" aria-live="polite"></output>${tastiera()}
- <label>Scadenza scritta sulla bolletta<input id="f-date" name="date" type="date" value="${esc(v.date)}"></label><p class="err" id="ferr" role="alert"></p>
+ <div class="two"><label>Scadenza stampata<input id="f-date" name="date" type="date" value="${esc(v.date)}"></label><div class="lab">Bolletta<span id="alleg">${bottoneFile(v)}</span></div></div><p class="err" id="ferr" role="alert"></p>
  ${inBanca(v)?'<p class="mut">Addebito automatico: la registro io alla scadenza.</p><div class="chi"><button class="main">Salva</button></div>':'<div class="two chi"><button type="button" class="tenue" data-act="giaPagata">Già pagata</button><button class="main">Salva</button></div>'}
  ${kind==='edbol'?'<button type="button" class="link" data-act="eliminaBolletta">Elimina bolletta</button>':w&&storia(w).length?'<button type="button" class="link" data-act="vediVoce">Vedi le ultime pagate</button>':''}`;
  cifra();$('dlg').className='foglio rapido';if(!$('dlg').open)$('dlg').showModal();$('dt').focus();
@@ -149,14 +151,15 @@ async function salvaBolletta(pagata){
  q.busy=true;
  const n={...(b?strip(b):{cat:v.cat,desc:v.desc,bolletta:true,every:0,paidBy:'a',shareA:S.share,...(v.voce?{voce:v.voce}:{})}),amount:m,next:ok?v.date:'',day:ok?+v.date.slice(8):1},id=b?b.id:nuovoId();
  $('dlg').close();
- if(pagata)return paga({...n,id},b||null);
- if(await run(()=>db.doc('ricorrenti/'+id).set(n)))toast(`${label(n)} ${eur(m)}, scade ${ildi(v.date)}`);
+ if(pagata)await paga({...n,id},b||null);
+ else if(await run(()=>db.doc('ricorrenti/'+id).set(n)))toast(`${label(n)} ${eur(m)}, scade ${ildi(v.date)}`);
+ if(q.file)allega(id,q.file);
 }
 /* Pagata: la bolletta diventa una spesa di oggi. L'id dipende da bolletta e scadenza: due telefoni insieme non la doppiano. */
 async function paga(b,prima=b){
  if(fissa(b))return pagaAffitto(b);
  const p='spese/'+b.id+(b.next?'-'+b.next:''),vecchia=prima&&!prima.bolletta,e={cat:b.cat,desc:b.desc||'',amount:b.amount,date:today(),paidBy:b.paidBy||'a',shareA:b.shareA??50,ts:Date.now()};
- if(b.next)e.due=b.next;if(b.voce)e.voce=b.voce;if(vecchia)e.recId=b.id;
+ if(b.next)e.due=b.next;if(b.voce)e.voce=b.voce;if(b.pdf)e.pdf=b.pdf;if(vecchia)e.recId=b.id;
  if(await run(async()=>{await db.doc(p).set(e);if(vecchia)await db.doc('ricorrenti/'+b.id).update({next:'',every:0});else if(prima)await db.doc('ricorrenti/'+b.id).delete()}))
   toast(`${label(b)} ${eur(b.amount)}, pagata`,async()=>{await db.doc(p).delete();if(prima)await db.doc('ricorrenti/'+b.id).set(strip(prima))},'Annulla');
 }
@@ -169,6 +172,58 @@ async function pagaAffitto(r){
 async function eliminaBolletta(){
  const b=R.find(r=>r.id===ed.v.id);$('dlg').close();if(!b)return;
  if(await run(()=>b.bolletta?db.doc('ricorrenti/'+b.id).delete():db.doc('ricorrenti/'+b.id).update({next:'',every:0})))toast('Bolletta eliminata',()=>db.doc('ricorrenti/'+b.id).set(strip(b)));
+}
+/* L'allegato sta in Drive: nella bolletta, e poi nella spesa, restano solo id, nome e tipo del file. */
+const TIPI={'application/pdf':'pdf','image/jpeg':'jpg','image/png':'png'};
+const inCorso=new Set();
+const bottoneFile=v=>v.pdf?`<button type="button" class="tenue file" data-act="vediFile">${icona(GRAFFA)}Apri</button>`:inCorso.has(v.id)?'<button type="button" class="tenue file" disabled>Carico…</button>'
+ :!Dati.file()?`<button type="button" class="tenue file" data-act="scriptVecchio">${icona(GRAFFA)}Allega PDF</button>`
+ :`<label class="tenue file">${icona(GRAFFA)}<span>${ed?.file?'File scelto':'Allega PDF'}</span><input id="f-file" type="file" accept="application/pdf,image/jpeg,image/png" aria-label="Allega il PDF o la foto"></label>`;
+const rifaiFile=()=>{if($('alleg'))$('alleg').innerHTML=bottoneFile(ed.v)};
+function scegliFile(f){
+ if(!f)return;const er=t=>{$('ferr').textContent=t};
+ if(!TIPI[f.type])return er('Scegli un PDF o una foto.');if(f.size>10e6)return er('Il file supera 10 MB.');
+ er('');if(ed.v.id)allega(ed.v.id,f);else{ed.file=f;ed.nuovo??=2;rifaiFile()}
+}
+/* La bolletta può diventare una spesa mentre il file sale: la cerco quando ha finito. */
+const dove=id=>{const r=R.find(x=>x.id===id),e=E.find(x=>x.id===id||x.id.startsWith(id+'-'));return r?['ricorrenti/'+id,r]:e?['spese/'+e.id,e]:[]};
+async function allega(id,f){
+ if(inCorso.has(id))return;inCorso.add(id);const qui=()=>ed?.v?.id===id&&!!$('alleg');if(qui())rifaiFile();
+ let errore='';
+ try{
+  const dati=await new Promise((ok,no)=>{const l=new FileReader();l.onload=()=>ok(l.result.split(',')[1]);l.onerror=no;l.readAsDataURL(f)}),x=dove(id)[1],nome=x?`${x.next||x.due||x.date} ${label(x)}.${TIPI[f.type]}`:f.name;
+  const r=await Dati.salvaFile({nome,tipo:f.type,dati}),[p]=dove(id);
+  if(!p)throw 0;const pdf={id:r.id,nome,tipo:f.type};db.doc(p).update({pdf});if(qui())ed.v.pdf=pdf;else toast('Bolletta allegata: '+nome);
+ }catch(e){errore=e?.code==='muto'?'File non caricato: manca il collegamento.':'File non caricato.'}
+ inCorso.delete(id);if(qui()){rifaiFile();if(errore)$('ferr').textContent=errore+' Riprova.'}else if(errore)toast(errore,()=>{allega(id,f)},'Riprova');
+}
+let aperto=null;
+async function vediFile(){
+ const v=ed.v,{id,nome,tipo}=v.pdf,q=aperto={url:[],id:v.id},d=$('vista');
+ d.innerHTML=`<div class="capo"><div><h2 id="vt" tabindex="-1">${esc(nome.replace(/^[\d-]+ |\.\w+$/g,''))}</h2></div><button type="button" class="tondo" data-act="chiudiFile" aria-label="Chiudi">${icona('M6 6l12 12M18 6 6 18')}</button></div><div id="pagine" aria-live="polite"><p class="mut">Apro la bolletta…</p></div><div class="two"><button type="button" class="tenue" data-act="togliFile">Togli</button><button type="button" class="main" data-act="condividi" disabled>Condividi</button></div>`;
+ d.showModal();$('vt').focus();const P=$('pagine'),mia=()=>aperto===q;
+ const immagine=(b,t)=>{const u=URL.createObjectURL(b),i=new Image();q.url.push(u);i.src=u;i.alt=t;P.append(i)};
+ try{
+  const b=Uint8Array.from(atob((await Dati.leggiFile(id)).dati),c=>c.charCodeAt(0));if(!mia())return;
+  q.f=new File([b],nome,{type:tipo});d.querySelector('[data-act=condividi]').disabled=false;
+  if(tipo!=='application/pdf'){P.innerHTML='';return immagine(q.f,nome)}
+  const pdf=await import('./pdf.js');pdf.GlobalWorkerOptions.workerSrc=new URL('pdf-lavoro.js',location.href).href;
+  const lavoro=pdf.getDocument({data:b,isEvalSupported:false}),D=await lavoro.promise;
+  try{for(let n=1;n<=D.numPages&&mia();n++){
+   const g=await D.getPage(n),l=g.getViewport({scale:1}).width,vp=g.getViewport({scale:1600/l}),c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;
+   await g.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;const j=await new Promise(ok=>c.toBlob(ok,'image/jpeg',.88));c.width=0;if(!mia())return;
+   if(n===1)P.innerHTML='';immagine(j,`Pagina ${n} di ${D.numPages}`);
+  }}finally{lavoro.destroy()}
+ }catch(e){if(mia())P.innerHTML=`<p class="err">${e?.code==='muto'?'Per aprire la bolletta serve il collegamento. Riprova tra poco.':e?.message?.includes('cartella')?'Il file non è più nella cartella delle bollette in Drive.':q.f?'Non riesco a mostrarla qui: usa Condividi per aprirla con un’altra app.':'Non riesco ad aprire la bolletta. Riprova.'}</p>`}
+}
+async function condividi(){
+ const f=aperto?.f;if(!f)return;
+ if(navigator.canShare?.({files:[f]}))return navigator.share({files:[f]}).catch(()=>{});
+ const a=document.createElement('a');a.href=URL.createObjectURL(f);aperto.url.push(a.href);a.download=f.name;a.click();
+}
+async function togliFile(){
+ const [p,x]=dove(aperto.id);$('vista').close();$('dlg').close();
+ if(p&&await run(()=>db.doc(p).update({pdf:null})))toast('Allegato tolto. Il file resta nel tuo Drive.',()=>db.doc(p).update({pdf:x.pdf}));
 }
 /* Affitto e fibra: importo e prossima scadenza, poi fa tutto l'app. */
 function foglioFissa(v){
@@ -240,6 +295,7 @@ function open(kind,v){
  const who=[['a',esc(S.a)],['b',esc(S.b)]];
  $('form').innerHTML=`<h2 id="dt">${TT[kind]}</h2>
  <label>Importo in euro<input id="f-amt" name="amt" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${esc(v.amt)}"></label>
+ ${kind==='edit'?`<div class="lab">Bolletta o scontrino<span id="alleg">${bottoneFile(v)}</span></div>`:''}
  ${re?`<fieldset><legend>Chi restituisce i soldi</legend><div class="two chips">${radios('from',who,v.from)}</div></fieldset>`:`<fieldset><legend>Categoria</legend><div class="chips">${radios('cat',Object.entries(CATS).map(([k,c])=>[k,svg(k)+c[0]]),v.cat)}</div></fieldset>
  <label>Descrizione, facoltativa<input id="f-desc" name="desc" maxlength="80" value="${esc(v.desc)}"></label>`}
  <label>Data<input id="f-date" name="date" type="date" value="${esc(v.date)}"></label><p class="mut" id="gia" style="margin:0"></p>
@@ -263,7 +319,7 @@ const quante=v=>{let n=0,d=v.date;if(!/^\d{4}-\d\d-\d\d$/.test(d))return 0;while
 const nuovoId=()=>Date.now().toString(36)+'-'+crypto.randomUUID().slice(0,8);
 /* Registra gli addebiti arrivati a scadenza: la fibra e le bollette di luce, gas e acqua. L'id dipende da voce e data: due telefoni insieme non li doppiano. */
 function automatiche(){
- const t=today(),fatte=[],metti=(r,d)=>{const id=r.id+'-'+d;if(!E.some(e=>e.id===id))db.doc('spese/'+id).set({cat:r.cat,desc:r.desc||'',amount:r.amount,date:d,paidBy:r.paidBy||'a',shareA:r.shareA??50,ts:Date.now(),due:d,auto:true,...(r.bolletta?{}:{recId:r.id})})};
+ const t=today(),fatte=[],metti=(r,d)=>{const id=r.id+'-'+d;if(!E.some(e=>e.id===id))db.doc('spese/'+id).set({cat:r.cat,desc:r.desc||'',amount:r.amount,date:d,paidBy:r.paidBy||'a',shareA:r.shareA??50,ts:Date.now(),due:d,auto:true,...(r.bolletta?{}:{recId:r.id}),...(r.pdf?{pdf:r.pdf}:{})})};
  for(const r of R.filter(r=>fissa(r)&&inBanca(r))){let d=r.next,n=0;while(d<=t&&n<36){metti(r,d);d=dadd(d,+r.every,r.day);n++}
   if(n){db.doc('ricorrenti/'+r.id).update({next:d});fatte.push(label(r))}}
  for(const b of bollette().filter(b=>inBanca(b)&&b.next<=t)){metti(b,b.next);if(b.bolletta)db.doc('ricorrenti/'+b.id).delete();else db.doc('ricorrenti/'+b.id).update({next:'',every:0});fatte.push(label(b))}
@@ -280,7 +336,7 @@ async function save(){
   if(re)await db.doc('rimborsi/'+id).set({amount:m,from:v.from,date:v.date,ts:v.ts||Date.now()});
   else{
    const e={cat:v.cat,desc:v.desc.trim(),amount:m,date:v.date,paidBy:v.paidBy,shareA:sh,ts:v.ts||Date.now()};
-   for(const k of ['recId','voce','due','auto'])if(q.v[k])e[k]=q.v[k];
+   for(const k of ['recId','voce','due','auto','pdf'])if(q.v[k])e[k]=q.v[k];
    await db.doc('spese/'+id).set(e);
    if(q.rap)fatto=[`${label(e)} ${eur(m)}${solo(cat(v.cat))?', ha pagato '+nm(v.paidBy):''}`,()=>db.doc('spese/'+id).delete(),'Annulla'];
    if(!v.id&&solo(v.cat))L.set('chi',v.paidBy);
@@ -302,8 +358,9 @@ const ACT={
  voce(b){const v=trova(b.dataset.k);if(!v)return;if(v.fissa&&!(v.r&&fissa(v.r)))foglioFissa(v);else if(v.fissa||sue(v).length)foglioVoce(v);else ACT.bolletta(b)},
  bolletta(b){const v=trova(b.dataset.k||ed?.v.k);v&&foglioBolletta('bolletta',{k:v.k,nome:v.nome,cat:v.c,desc:v.mia?v.r.desc||'':'',voce:v.mia?v.k:'',amt:'',date:''})},
  vediVoce(){const v=trova(ed.v.k);v&&foglioVoce(v)},fissa(){const v=trova(ed.v.k);v&&foglioFissa(v)},giaPagata(){salvaBolletta(true)},eliminaBolletta,
- apriBolletta(b){const r=R.find(x=>x.id===b.dataset.id);if(!r)return;if(fissa(r))return foglioFissa(trova(r.id));foglioBolletta('edbol',{id:r.id,nome:label(r),cat:cat(r.cat),amt:inp(r.amount),date:r.next})},
+ apriBolletta(b){const r=R.find(x=>x.id===b.dataset.id);if(!r)return;if(fissa(r))return foglioFissa(trova(r.id));foglioBolletta('edbol',{id:r.id,nome:label(r),cat:cat(r.cat),amt:inp(r.amount),date:r.next,pdf:r.pdf})},
  pagata(b){const r=R.find(x=>x.id===b.dataset.id);if($('dlg').open)$('dlg').close();r&&paga(r)},
+ vediFile,condividi,togliFile,chiudiFile(){$('vista').close()},scriptVecchio(){$('ferr').textContent='Per allegare le bollette va aggiornato lo script su Google, una volta sola. Dal Mac apri loripavesi00.github.io/spese/aggiorna.html e segui i passi.'},
  quale:foglioQuale,incolla,gestisci:foglioVoci,togliVoce(b){togliVoce(b.dataset.k)},async rimetti(b){if(await run(()=>casa({tolte:(S.tolte||[]).filter(c=>c!==b.dataset.c)})))foglioVoci()},
  impost,nomi:fogliNomi,
  tocca(b){rapido('new',{...blank(),cat:b.dataset.c})},
@@ -317,7 +374,8 @@ const ACT={
 };
 function go(t){tab=['casa','scadenze','spese'].includes(t)?t:'casa';render();scrollTo(0,0)}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act],[data-tab]');if(!b)return;if(b.dataset.tab)return go(b.dataset.tab);if(!ready()&&!/^close$/.test(b.dataset.act))return;ACT[b.dataset.act](b)});
-$('form').addEventListener('submit',e=>{e.preventDefault();const k=ed?.kind,f={nomi:salvaNomi,voci:aggiungiVoce,fissa:salvaFissa,bolletta:()=>salvaBolletta(),incolla:aggiungiTutte,edbol:()=>salvaBolletta()}[k];if(f)f();else if(ed&&!ed.sola)save()});$('form').addEventListener('input',()=>{const e=$('ferr');if(e)e.textContent='';split();if($('f-testo')?.value.includes(';'))foglioIncolla($('f-testo').value)});
+$('form').addEventListener('submit',e=>{e.preventDefault();const k=ed?.kind,f={nomi:salvaNomi,voci:aggiungiVoce,fissa:salvaFissa,bolletta:()=>salvaBolletta(),incolla:aggiungiTutte,edbol:()=>salvaBolletta()}[k];if(f)f();else if(ed&&!ed.sola)save()});$('form').addEventListener('change',e=>{if(e.target.id==='f-file')scegliFile(e.target.files[0])});$('form').addEventListener('input',()=>{const e=$('ferr');if(e)e.textContent='';split();if($('f-testo')?.value.includes(';'))foglioIncolla($('f-testo').value)});
+$('vista').addEventListener('close',()=>{aperto?.url.forEach(u=>URL.revokeObjectURL(u));aperto=null;$('vista').innerHTML=''});
 $('dlg').addEventListener('close',()=>{if(!$('dlg').open)ed=null});
 /* dal Mac l'importo si scrive anche con la tastiera */
 $('dlg').addEventListener('keydown',e=>{if(!ed?.rap||e.target.matches('input,textarea')||e.metaKey||e.ctrlKey||e.altKey)return;const k=e.key==='.'?',':e.key==='Backspace'?'via':e.key;if(/^(\d|,|via)$/.test(k)){e.preventDefault();tasto(k)}});

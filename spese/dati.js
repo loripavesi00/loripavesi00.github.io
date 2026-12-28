@@ -9,8 +9,8 @@ const Dati = (() => {
   const solo = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
-  async function chiama(tool, input) {
-    let r; const stop = new AbortController(), t = setTimeout(() => stop.abort(), 60000);
+  async function chiama(tool, input, attesa = 60000) {
+    let r; const stop = new AbortController(), t = setTimeout(() => stop.abort(), attesa);
     /* testo semplice: così il browser non fa la richiesta preliminare, che Google non accetta */
     try { r = await (await fetch(`https://script.google.com/macros/s/${conf}/exec`, { method: 'POST', credentials: 'omit', body: JSON.stringify({ tool, input }), signal: stop.signal })).json() }
     catch { throw { code: 'muto' } } finally { clearTimeout(t) }
@@ -26,7 +26,7 @@ const Dati = (() => {
     try {
       const r = await chiama(ops.length ? 'scrivi' : 'tutto', ops.length ? { ops } : { rev: D?.rev });
       if (id !== conf) return;
-      coda = coda.slice(ops.length); if (!r.uguale) D = { docs: r.docs, rev: r.rev }; L.set('dati', D); L.set('coda', coda); errore = null; fresco = true;
+      coda = coda.slice(ops.length); if (!r.uguale) D = { docs: r.docs, rev: r.rev }; L.set('file', !!r.file); L.set('dati', D); L.set('coda', coda); errore = null; fresco = true;
     } catch (e) { errore = e } finally { occupato = false }
     avvisa(); if (coda.length && !errore) invia();
   }
@@ -59,5 +59,7 @@ const Dati = (() => {
   addEventListener('online', invia); addEventListener('focus', invia); document.addEventListener('visibilitychange', () => { if (!document.hidden) invia() });
   setInterval(() => { if (!document.hidden) invia() }, 45000);
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
-  return { db, invia, copia, invito, collegata: () => !!conf, stato(f) { suStato = f; avvisa() }, collega(s) { const id = leggi(s); if (id) usa(id); return !!id } };
+  /* gli allegati passano solo con la rete: non entrano nella coda */
+  const salvaFile = f => chiama('salvaFile', f, 180000), leggiFile = id => chiama('leggiFile', { id }, 180000);
+  return { db, salvaFile, leggiFile, file: () => !!L.get('file'), invia, copia, invito, collegata: () => !!conf, stato(f) { suStato = f; avvisa() }, collega(s) { const id = leggi(s); if (id) usa(id); return !!id } };
 })();

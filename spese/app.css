@@ -76,3 +76,8 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .carta .rv button{width:auto;flex:none;font-weight:800;color:var(--red);padding:0 4px}
 .incolla svg{flex:none}#toast{z-index:6}body:has([data-view=casa]:not([hidden])) #toast{bottom:calc(154px + env(safe-area-inset-bottom))}
 .avviso.calmo{background:var(--card);color:var(--ink)}.avviso.calmo .ic{background:var(--teal);color:#fff}
+#alleg{display:block}.two:has(>.lab){align-items:end}dialog .two>.lab{margin:0}.two:has(>.lab) :is(#f-date,.file){height:50px}
+.file{display:flex!important;gap:8px;align-items:center;justify-content:center;width:100%;min-height:48px;border-radius:12px;padding:8px 10px;font-weight:700;font-size:16px;position:relative;cursor:pointer;white-space:nowrap;border:0;background:var(--card)}.file svg{width:21px;height:21px;flex:none}.file input[type=file]{position:absolute;inset:0;width:100%;height:100%;min-height:0;padding:0;border:0;opacity:0;cursor:pointer;font-size:0}.file:has(:focus-visible){outline:3px solid light-dark(#1a1817,#fff);outline-offset:2px}
+.graffa svg{width:17px;height:17px;display:inline;vertical-align:-3px;margin-left:6px;color:var(--mut)}
+#vista{width:min(860px,calc(100vw - 20px));gap:14px}#vista[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto;height:calc(100dvh - 20px)}#pagine{overflow:auto;overscroll-behavior:contain;border-radius:12px}#pagine img{display:block;width:100%;height:auto;margin-bottom:10px;background:#fff}
+@media(max-width:700px){#vista{width:100vw}#vista[open]{height:calc(100dvh - env(safe-area-inset-top) - 10px);padding-inline:12px}}
