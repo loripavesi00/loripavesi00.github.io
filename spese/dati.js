@@ -24,7 +24,7 @@ const Dati = (() => {
   async function invia() {
     if (occupato) { ancora = true; return } if (!conf) return; occupato = true; ancora = false; const ops = coda.slice(0, 100), id = conf;
     try {
-      const r = await chiama(ops.length ? 'scrivi' : 'tutto', ops.length ? { ops } : { rev: D?.rev });
+      const r = await chiama(ops.length ? 'scrivi' : 'tutto', ops.length ? { ops } : { rev: fresco ? D?.rev : '' }); /* appena aperta rilegge sempre tutto: vede anche le righe scritte a mano nel foglio */
       if (id !== conf) return; L.set('file', r.file || 0);
       coda = coda.slice(ops.length); if (!r.uguale) D = { docs: r.docs, rev: r.rev }; L.set('dati', D); L.set('coda', coda); errore = null; fresco = true; tentativi = 0;
     } catch (e) {
