@@ -11,7 +11,8 @@ const madd=(m,n)=>iso(new Date(+m.slice(0,4),+m.slice(5,7)-1+n,1)).slice(0,7);
 const dadd=(d,n,day)=>{const m=madd(d,n),last=new Date(+m.slice(0,4),+m.slice(5,7),0).getDate();return m+'-'+p2(Math.min(day||+d.slice(8),last))};
 const mname=(m,o)=>pd(m).toLocaleDateString('it-IT',o||{month:'long',year:'numeric'}),cap=s=>s[0].toUpperCase()+s.slice(1);
 const dname=d=>pd(d).toLocaleDateString('it-IT',{day:'numeric',month:'long'});
-const money=s=>{s=String(s).replace(/[€\s]/g,'');if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');else if(/^\d{1,3}(\.\d{3})+$/.test(s))s=s.replace(/\./g,'');return /^\d+(\.\d{1,2})?$|^\.\d{1,2}$/.test(s)?Math.round(+s*100):NaN};
+const ildi=d=>(/-(08|11)$/.test(d)?'l’':'il ')+dname(d);
+const money=s=>{s=String(s).replace(/[€\s]|,$/g,'');if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');else if(/^\d{1,3}(\.\d{3})+$/.test(s))s=s.replace(/\./g,'');return /^\d+(\.\d{1,2})?$|^\.\d{1,2}$/.test(s)?Math.round(+s*100):NaN};
 const inp=c=>c?(c/100).toFixed(2).replace('.',','):'';
 let db=null,E=[],R=[],P=[],S={a:'Persona 1',b:'Persona 2',share:50},month=today().slice(0,7),tab='mese',ed=null,loaded={},tt;
 const ready=()=>loaded.spese&&loaded.ricorrenti&&loaded.rimborsi;
@@ -33,23 +34,36 @@ const label=e=>e.desc||CATS[cat(e.cat)][0];
 const bars=l=>{const by={};l.forEach(e=>{const k=cat(e.cat)==='altro'?label(e):CATS[cat(e.cat)][0];by[k]=(by[k]||0)+e.amount});const a=Object.entries(by).sort((x,y)=>y[1]-x[1]),mx=a[0]?.[1]||1;return a.map(([c,v])=>`<div class="cat"><div class="row sp"><b>${esc(c)}</b><span class="num">${eur(v)}</span></div><div class="track"><i style="width:${v/mx*100}%"></i></div></div>`).join('')};
 function render(){
  const t=today(),L=E.filter(e=>e.date.slice(0,7)===month),A=L.reduce((s,e)=>s+partA(e),0),T=sum(L);
- $('mname').textContent=cap(mname(month));
+ $('mname').innerHTML=cap(mname(month,{month:'long'}))+(month.slice(0,4)===t.slice(0,4)?'':`<small>${month.slice(0,4)}</small>`);
  document.querySelectorAll('[data-tab]').forEach(b=>b.dataset.tab===tab?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
  document.querySelectorAll('[data-view]').forEach(v=>v.hidden=v.dataset.view!==tab);
- document.querySelector('.top').hidden=tab!=='mese'&&ready();document.querySelector('h1').style.marginBottom=tab==='mese'?'':'14px';
- $('fab').disabled=!ready();$('fab').hidden=tab==='casa'||tab==='voci'||!Dati.collegata();
+ document.body.dataset.t=tab;$('titolo').textContent=tab==='voci'?'Voci':tab==='anno'?'Anno':'Spese di casa';
+ griglia(L);
  if(!ready())return;
- $('tot').textContent=eur(T);$('parts').textContent=T?`Quota di ${S.a} ${eur(A)}, quota di ${S.b} ${eur(T-A)}`:'Nessuna spesa in questo mese';
+ $('tot').textContent=eur(T);$('parts').textContent=tab==='mese'?'Tocca una voce per aggiungere una spesa':T?`${S.a} ${eur(A)}, ${S.b} ${eur(T-A)}`:'Nessuna spesa in questo mese';
  const b=balance();$('bal').textContent=b?`${nm(b>0?'b':'a')} deve ${eur(Math.abs(b))} a ${nm(b>0?'a':'b')}`:'Siete in pari';$('settleb').hidden=!b;
- const lim=iso(new Date(pd(t).getTime()+14*864e5+36e5)),D=R.filter(r=>+r.every>0&&r.next&&r.next<=lim).sort((x,y)=>x.next<y.next?-1:1);
- $('due').innerHTML=D.length?`<div class="due"><h2>Da pagare</h2><ul>${D.map(r=>`<li>${ic(r.cat)}<span><b>${esc(label(r))}</b><br><span class="${r.next<t?'late':'mut'}">${r.next<t?'Scaduta il ':r.next===t?'Scade oggi, ':'Scade il '}${dname(r.next)}</span>${r.amount&&(r.shareA??50)==50&&!solo(cat(r.cat))?`<br><span class="mut">${eur(r.amount/2)} a testa</span>`:''}</span><span class="num">${r.amount?eur(r.amount):''}</span>${fissa(r)?'<small class="mut">Si registra<br>da sola</small>':`<button data-act="pay" data-id="${esc(r.id)}">Registra</button>`}</li>`).join('')}</ul></div>`:'';
+ scadenze(t);
  $('cats').innerHTML=L.length?bars(L):'<p class="mut">Qui vedrai quanto pesa ogni categoria.</p>';
  list(L);voci();plan(t);year();
+}
+/* Un pulsante per voce: le voci tolte restano nascoste, a meno che nel mese abbiano una spesa. */
+const TASTI=['spesa','cene','luce','gas','acqua','fibra','affitto','tributi','altro'];
+function griglia(L){
+ $('griglia').innerHTML=TASTI.map(c=>{const n=sum(L.filter(e=>cat(e.cat)===c));
+  if(!n&&(S.tolte||[]).includes(c)&&!R.some(r=>cat(r.cat)===c))return '';
+  const e=!ready()?'–':n%100?eur(n):eu0(n);return `<button data-act="tocca" data-c="${c}" aria-label="Aggiungi ${CATS[c][0]}. Nel mese: ${e}">${ic(c)}<b>${c==='tributi'?'Tari':CATS[c][0]}</b><span>${e}</span></button>`}).join('');
+}
+/* Prima quelle da registrare a mano, poi quelle che si registrano da sole. */
+function scadenze(t){
+ const lim=iso(new Date(pd(t).getTime()+14*864e5+36e5)),D=R.filter(r=>+r.every>0&&r.next&&r.next<=lim).sort((x,y)=>fissa(x)-fissa(y)||(x.next<y.next?-1:1)),r=D[0];
+ if(!r)return $('due').innerHTML='';
+ const q=r.next<t?'scaduta '+ildi(r.next):r.next===t?'scade oggi':'scade '+ildi(r.next),k=`<span><b>${esc(label(r))}</b><small>${fissa(r)?`${ildi(r.next)} si registra da sola`:q}</small></span><span class="num">${r.amount?eur(r.amount):''}</span>`;
+ $('due').innerHTML=(fissa(r)?`<div class="avviso">${k}</div>`:`<button class="avviso main" data-act="pay" data-id="${esc(r.id)}">${k}</button>`)+(D.length>1?`<button class="altre" data-tab="voci">${D.length===2?'Un’altra':'Altre '+(D.length-1)} in arrivo</button>`:'');
 }
 function list(L=E.filter(e=>e.date.slice(0,7)===month)){
  const q=$('q').value.trim().toLowerCase(),c=$('fc').value;
  let a=[...L,...(c?[]:P.filter(p=>p.date.slice(0,7)===month).map(p=>({...p,reimb:1})))].filter(e=>(!c||cat(e.cat)===c)&&(!q||(e.reimb?'rimborso '+nm(e.from):label(e)+' '+CATS[cat(e.cat)][0]+' '+who(e)+' '+inp(e.amount)).toLowerCase().includes(q))).sort((x,y)=>x.date===y.date?(y.ts||0)-(x.ts||0):x.date<y.date?1:-1);
- if(!a.length){$('list').innerHTML=q||c?'<p class="mut" style="padding-top:14px">Nessun movimento corrisponde alla ricerca.</p>':E.length?'<p class="mut" style="padding-top:14px">Nessun movimento in questo mese.</p>':`<div class="empty" style="margin-top:14px"><b>Cominciate da qui</b><p>Aggiungi la prima spesa, oppure imposta affitto e bollette una volta sola nella sezione Voci.</p><button data-tab="voci">Vai alle voci</button></div>`;return}
+ if(!a.length){$('list').innerHTML=q||c?'<p class="mut" style="padding-top:14px">Nessun movimento corrisponde alla ricerca.</p>':E.length?'<p class="mut" style="padding-top:14px">Nessun movimento in questo mese.</p>':`<div class="empty" style="margin-top:14px"><b>Cominciate da qui</b><p>Aggiungi la prima spesa, toccando la sua voce nella schermata Mese.</p><button data-tab="mese">Vai al mese</button></div>`;return}
  let d='',h='';for(const e of a){if(e.date!==d){d=e.date;h+=`<li class="day">${cap(pd(d).toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long'}))}</li>`}
   h+=e.reimb?`<li class="it"><button class="open" data-act="edreimb" data-id="${esc(e.id)}"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h15l-4-4M20 16H5l4 4"/></svg></span><span><b>Rimborso</b><small>Da ${esc(nm(e.from))} a ${esc(nm(e.from==='a'?'b':'a'))}</small></span><span class="num">${eur(e.amount)}</span></button></li>`
   :`<li class="it"><button class="open" data-act="edit" data-id="${esc(e.id)}">${ic(e.cat)}<span><b>${esc(label(e))}</b><small>${solo(cat(e.cat))?'Pagata da '+esc(nm(e.paidBy))+', ':e.auto?'Registrata da sola, ':'Ognuno la sua quota, '}${(e.shareA??50)==50?'a metà':`${+e.shareA}% ${esc(S.a)}`}</small></span><span class="num">${eur(e.amount)}</span></button></li>`}
@@ -78,8 +92,26 @@ function year(){
 }
 const radios=(n,o,v)=>o.map(([k,l])=>`<label><input type="radio" name="${n}" id="f-${n}-${k}" value="${k}" ${k===v?'checked':''}>${l}</label>`).join('');
 const TT={new:'Nuova spesa',edit:'Modifica spesa',pay:'Registra pagamento',newrec:'Nuova voce',edrec:'Modifica voce',settle:'Registra rimborso',edreimb:'Modifica rimborso'};
+/* Inserimento rapido: importo sulla tastiera, poi il nome di chi ha pagato (o Salva) e la spesa è registrata. */
+function rapido(kind,v){
+ ed={kind,v,rap:true};const s=solo(cat(v.cat)),g=kind==='new'?gia(v.cat):'';
+ $('form').innerHTML=`<div class="row sp"><h2 id="dt" tabindex="-1">${ic(v.cat)}${esc(v.desc||CATS[cat(v.cat)][0])}</h2><button type="button" data-act="close">Annulla</button></div>
+ <output id="cifra" aria-label="Importo" aria-live="polite"></output>${v.cat==='altro'&&kind==='new'?`<input name="desc" maxlength="80" placeholder="Che spesa è? (facoltativo)" aria-label="Descrizione, facoltativa" autocomplete="off" value="${esc(v.desc)}">`:''}
+ <div class="tasti">${['1','2','3','4','5','6','7','8','9',',','0'].map(k=>`<button type="button" data-act="tasto" data-k="${k}"${k===','?' aria-label="Virgola"':''}>${k}</button>`).join('')}<button type="button" data-act="tasto" data-k="via" aria-label="Cancella una cifra"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6H9l-6 6 6 6h11zM12 10l4 4M16 10l-4 4"/></svg></button></div>
+ ${g?`<p class="mut">${g}</p>`:''}<p class="err" id="ferr" role="alert"></p>
+ ${s?`<div><p class="lab">Chi ha pagato? Tocca il nome e hai finito.</p><div class="two chi"><button type="button" class="main" data-act="paga" data-p="a">${esc(S.a)}</button><button type="button" class="main" data-act="paga" data-p="b">${esc(S.b)}</button></div></div>`:'<div class="chi"><button class="main">Salva</button></div>'}
+ <div class="row sp"><span class="mut">${v.date===today()?'Oggi':cap(dname(v.date))}, ${+v.share===50?'divisa a metà':`${esc(v.share)}% ${esc(S.a)}`}</span><button type="button" class="piano" data-act="cambia">Cambia</button></div>`;
+ cifra();$('dlg').className='rapido';if(!$('dlg').open)$('dlg').showModal();$('dt').focus();
+}
+const cifra=()=>{const[i,d]=ed.v.amt.split(',');$('cifra').textContent=n0.format(+i||0)+(d===undefined?'':','+d)+' €';$('cifra').classList.toggle('zero',!ed.v.amt)};
+function tasto(k){
+ let a=ed.v.amt;if(ed.nuovo!==1&&ed.kind==='pay'&&k!=='via')a='';ed.nuovo=1;
+ if(k==='via')a=a.slice(0,-1);else if(k===',')a=a.includes(',')?a:(a||'0')+',';else if(a.includes(',')?a.split(',')[1].length<2:a.length<6)a=a==='0'?k:a+k;
+ ed.v.amt=a;$('ferr').textContent='';cifra();
+}
+const gia=c=>R.some(r=>cat(r.cat)===c&&c!=='altro'&&fissa(r))?`${CATS[c][0]} si registra già da sola: aggiungila solo se è una spesa in più.`:'';
 function open(kind,v){
- ed={kind,v};const rec=/rec/.test(kind),re=/settle|reimb/.test(kind),old=/^ed/.test(kind);
+ $('dlg').className='';ed={kind,v};const rec=/rec/.test(kind),re=/settle|reimb/.test(kind),old=/^ed/.test(kind);
  const who=[['a',esc(S.a)],['b',esc(S.b)]];
  $('form').innerHTML=`<h2 id="dt" style="margin:0">${TT[kind]}</h2>
  <label>${rec?'Importo in euro, se lo sai':'Importo in euro'}<input id="f-amt" name="amt" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${esc(v.amt)}"></label>
@@ -95,9 +127,9 @@ function open(kind,v){
 function vals(){const o={...ed.v};delete o.auto;new FormData($('form')).forEach((x,k)=>o[k]=x);return o}
 function split(){const s=$('split');if(!s)return;const v=vals();
  if($('lauto')){const z=v.every==='0',n=quante(v);$('lauto').hidden=$('ldate').hidden=z;$('hauto').textContent=!v.auto?(v.date?'':'Puoi lasciare vuota la data: la calcolo dalla prossima bolletta registrata.'):n>1?`La data è passata: registro ${n} pagamenti, da ${dname(v.date)} a oggi.`:n?'La registro subito, con la data che hai scelto.':'La registro il giorno della scadenza, appena uno di voi apre l’app.'}
- if($('gia'))$('gia').textContent=ed.kind==='new'&&R.some(r=>cat(r.cat)===v.cat&&v.cat!=='altro'&&fissa(r))?`${CATS[v.cat][0]} si registra già da sola: aggiungila solo se è una spesa in più.`:'';
+ if($('gia'))$('gia').textContent=ed.kind==='new'?gia(v.cat):'';
  const m=money(v.amt),sh=+v.share;$('payer').hidden=!solo(v.cat);s.textContent=v.share===''||!(sh>=0&&sh<=100)?'':m>0?`${S.a} ${eur(Math.round(m*sh/100))}, ${S.b} ${eur(m-Math.round(m*sh/100))}`:`${S.a} ${sh}%, ${S.b} ${100-sh}%`}
-function toast(t,undo){clearTimeout(tt);const o=$('toast');o.replaceChildren(document.createTextNode(t));if(undo){const b=document.createElement('button');b.textContent='Ripristina';b.onclick=()=>{o.hidden=true;run(undo)};o.append(b)}o.hidden=false;tt=setTimeout(()=>o.hidden=true,undo?8000:3500)}
+function toast(t,undo,nome='Ripristina'){clearTimeout(tt);const o=$('toast');o.replaceChildren(document.createTextNode(t));if(undo){const b=document.createElement('button');b.textContent=nome;b.onclick=()=>{o.hidden=true;run(undo)};o.append(b)}o.hidden=false;tt=setTimeout(()=>o.hidden=true,undo?8000:3500)}
 const why=()=>'Salvataggio non riuscito. Riprova.';
 async function run(f){try{await f();return true}catch(e){toast(why(e));return false}}
 const strip=({id,...o})=>o;
@@ -112,13 +144,13 @@ function automatiche(){
  if(fatte.length)toast('Registrate da sole: '+fatte.join(', '));
 }
 async function save(){
- const v=vals(),k=ed.kind,m=money(v.amt),rec=/rec/.test(k),re=/settle|reimb/.test(k),er=t=>{$('ferr').textContent=t};
+ const q=ed;if(!q||q.busy)return;const v=vals(),k=ed.kind,m=money(v.amt),rec=/rec/.test(k),re=/settle|reimb/.test(k),er=t=>{$('ferr').textContent=t};
  if(!(m>0)&&!(rec&&!v.amt.trim()))return er('Scrivi un importo valido, per esempio 45,90.');
  const libera=rec&&v.every==='0',auto=rec&&!libera&&!!v.auto;if(!(rec&&!auto&&!v.date)&&!libera&&!/^\d{4}-\d\d-\d\d$/.test(v.date))return er('Scegli una data.');
  if(auto&&!(m>0))return er('Per registrarla da sola serve l’importo.');
  if(!re&&!v.cat)return er('Scegli una categoria.');
  const sh=Number(v.share);if(!re&&(v.share===''||!Number.isInteger(sh)||sh<0||sh>100))return er('La quota deve essere un numero intero da 0 a 100.');
- er('');$('f-save').disabled=true;
+ er('');q.busy=true;let fatto=['Salvato'];
  try{
   if(re)await(v.id?db.doc('rimborsi/'+v.id):db.collection('rimborsi').doc()).set({amount:m,from:v.from,date:v.date,ts:v.ts||Date.now()});
   else if(rec){const was=R.find(r=>r.id===v.id);await(v.id?db.doc('ricorrenti/'+v.id):db.collection('ricorrenti').doc()).set({cat:v.cat,desc:v.desc.trim(),amount:m||0,next:libera?'':v.date,day:libera||!v.date?1:was&&was.next===v.date?was.day:+v.date.slice(8),every:+v.every,auto,paidBy:v.paidBy,shareA:sh})}
@@ -128,13 +160,14 @@ async function save(){
    if(v.recId){e.recId=v.recId;if(v.due)e.due=v.due}if(ed.v.auto)e.auto=true;
    const r=(k==='pay'||vo)&&R.find(r=>r.id===v.recId);
    if(k==='pay'&&(!r||v.due&&r.next!==v.due)){$('dlg').close();return toast('Questa scadenza è già stata registrata.')}
-   await(v.id?db.doc('spese/'+v.id):r&&v.due?db.doc('spese/'+v.recId+'-'+v.due):db.collection('spese').doc()).set(e);
+   const id=v.id||(r&&v.due?v.recId+'-'+v.due:Date.now().toString(36)+'-'+crypto.randomUUID().slice(0,8));await db.doc('spese/'+id).set(e);
+   if(q.rap)fatto=[`${label(e)} ${eur(m)}${solo(cat(v.cat))?', ha pagato '+nm(v.paidBy):''}`,...(r?[]:[()=>db.doc('spese/'+id).delete(),'Annulla'])];
    if(r)await db.doc('ricorrenti/'+r.id).update(v.due?{next:dadd(r.next,+r.every,r.day),amount:m}:+r.every?{next:dadd(v.date,+r.every),day:+v.date.slice(8),amount:m}:{amount:m});
    if(!v.id&&solo(v.cat))L.set('chi',v.paidBy);
    month=v.date.slice(0,7);
   }
-  $('dlg').close();toast('Salvato');render();
- }catch(e){er(why(e))}finally{const b=$('f-save');if(b)b.disabled=false}
+  $('dlg').close();toast(...fatto);render();
+ }catch(e){q.busy=false;er(why(e))}
 }
 async function del(){
  const id=ed.v.id,col={edit:'spese',edrec:'ricorrenti',edreimb:'rimborsi'}[ed.kind],src={spese:E,ricorrenti:R,rimborsi:P}[col].find(x=>x.id===id);if(!src)return $('dlg').close();
@@ -147,26 +180,29 @@ const blank=()=>({amt:'',cat:'',desc:'',date:today(),paidBy:L.get('chi')==='b'?'
 const ACT={
  prev(){month=madd(month,-1);render()},next(){month=madd(month,1);render()},py(){month=madd(month,-12);render()},ny(){month=madd(month,12);render()},
  gom(b){month=b.dataset.m;go('mese')},
- new(){open('new',blank())},newrec(b){const s=SEZ.find(x=>x[0]===b.dataset.s)||SEZ[0];open('newrec',{...blank(),every:'1',...s[4],cat:b.dataset.c||'',date:b.dataset.c==='affitto'?madd(today(),1)+'-01':''})},
+ tocca(b){const c=b.dataset.c,a=R.filter(r=>cat(r.cat)===c);rapido('new',{...blank(),cat:c,...(a.length===1&&c!=='altro'?{share:String(a[0].shareA??50)}:{})})},
+ tasto(b){tasto(b.dataset.k)},paga(b){ed.v.paidBy=b.dataset.p;save()},cambia(){open(ed.kind,vals())},newrec(b){const s=SEZ.find(x=>x[0]===b.dataset.s)||SEZ[0];open('newrec',{...blank(),every:'1',...s[4],cat:b.dataset.c||'',date:b.dataset.c==='affitto'?madd(today(),1)+'-01':''})},
  togli(b){casa({tolte:[...(S.tolte||[]),b.dataset.c]});toast('Tolta',()=>casa({tolte:(S.tolte||[]).filter(c=>c!==b.dataset.c)}))},
  edit(b){const e=E.find(x=>x.id===b.dataset.id);e&&open('edit',{...e,amt:inp(e.amount),share:String(e.shareA??50)})},
  edrec(b){const r=R.find(x=>x.id===b.dataset.id);r&&open('edrec',{...r,auto:fissa(r)?'1':'',every:String(+r.every||0),amt:inp(r.amount),date:r.next||'',share:String(r.shareA??50)})},
- pay(b){const r=R.find(x=>x.id===b.dataset.id);r&&open('pay',{amt:inp(r.amount),cat:r.cat,desc:r.desc,date:today(),paidBy:r.paidBy,share:String(r.shareA??50),recId:r.id,due:+r.every?r.next:''})},
+ pay(b){const r=R.find(x=>x.id===b.dataset.id);r&&rapido('pay',{amt:inp(r.amount),cat:r.cat,desc:r.desc,date:today(),paidBy:r.paidBy,share:String(r.shareA??50),recId:r.id,due:+r.every?r.next:''})},
  settle(){const x=balance();open('settle',{amt:inp(Math.abs(x)),from:x>0?'b':'a',date:today()})},
  edreimb(b){const p=P.find(x=>x.id===b.dataset.id);p&&open('edreimb',{...p,amt:inp(p.amount)})},
  close(){$('dlg').close()},del,
  async link(){toast(await Dati.copia()?'Link copiato':'Il telefono non ha permesso la copia.')},
  async csv(){const c=s=>{s=String(s);if(/^[=+\-@]/.test(s))s="'"+s;return s.replace(/[\t\r\n]+/g,' ')};const t=[['Data','Tipo','Descrizione','Importo','Pagato da','Quota '+S.a,'Quota '+S.b],...[...E,...P.map(p=>({...p,re:1}))].sort((a,b)=>a.date<b.date?-1:1).map(e=>e.re?[e.date,'Rimborso','',inp(e.amount),nm(e.from),'','']:[e.date,CATS[cat(e.cat)][0],e.desc||'',inp(e.amount),who(e),(partA(e)/100).toFixed(2).replace('.',','),((e.amount-partA(e))/100).toFixed(2).replace('.',',')])].map(r=>r.map(c).join('\t')).join('\n');try{await navigator.clipboard.writeText(t);toast('Copiato')}catch{toast('Il browser non ha permesso la copia.')}}
 };
-function go(t){tab=['mese','voci','anno','casa'].includes(t)?t:'mese';render();scrollTo(0,0)}
+function go(t){tab=['mese','movimenti','voci','anno'].includes(t)?t:'mese';render();scrollTo(0,0)}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act],[data-tab]');if(!b)return;if(b.dataset.tab)return go(b.dataset.tab);if(!ready()&&!/^(prev|next|py|ny|gom|close)$/.test(b.dataset.act))return;ACT[b.dataset.act](b)});
 $('form').addEventListener('submit',e=>{e.preventDefault();save()});$('form').addEventListener('input',split);
-$('dlg').addEventListener('close',()=>ed=null);
+$('dlg').addEventListener('close',()=>{if(!$('dlg').open)ed=null});
+/* dal Mac l'importo si scrive anche con la tastiera */
+$('dlg').addEventListener('keydown',e=>{if(!ed?.rap||e.target.matches('input')||e.metaKey||e.ctrlKey||e.altKey)return;const k=e.key==='.'?',':e.key==='Backspace'?'via':e.key;if(/^(\d|,|via)$/.test(k)){e.preventDefault();tasto(k)}});
 $('q').addEventListener('input',()=>list());$('fc').addEventListener('change',()=>list());
 $('fc').innerHTML='<option value="">Tutte le categorie</option>'+Object.entries(CATS).map(([k,c])=>`<option value="${k}">${c[0]}</option>`).join('');
 let cdirty=false;const cfill=()=>{if(cdirty)return;$('c-a').value=S.a;$('c-b').value=S.b;$('c-s').value=S.share};
 $('cf').addEventListener('input',()=>cdirty=true);
-$('cf').addEventListener('submit',async e=>{e.preventDefault();if(!db)return;if(await run(()=>casa({a:$('c-a').value.trim()||'Persona 1',b:$('c-b').value.trim()||'Persona 2',share:+$('c-s').value}))){cdirty=false;toast('Salvato')}});
+$('cf').addEventListener('submit',async e=>{e.preventDefault();if(!db)return;if(await run(()=>casa({a:$('c-a').value.trim()||'Persona 1',b:$('c-b').value.trim()||'Persona 2',share:+$('c-s').value}))){cdirty=false;toast('Salvato');if($('casa').classList.contains('primo')){$('casa').classList.remove('primo');go('mese')}}});
 const note=t=>{$('note').textContent=t;$('note').hidden=!t};
 let nomi=null;
 function stato(s){
@@ -177,15 +213,14 @@ function stato(s){
  if(!s.pronto&&s.errore)$('bal').textContent='Dati non ancora disponibili';
 }
 function avvia(){
- document.querySelector('h1').style.paddingBottom='';
- $('collega').hidden=true;document.querySelector('nav').hidden=false;$('fab').hidden=false;$('bal').textContent='Caricamento…';Dati.invito();
+ document.body.classList.remove('chiusa');$('collega').hidden=true;$('bal').textContent='Caricamento…';Dati.invito();
  const db0=db=Dati.db,sub=(n,f)=>db0.collection(n).onSnapshot(a=>{f(a.map(x=>({...x.data(),id:x.id})));loaded[n]=1;render()}),ok=x=>typeof x.date==='string'&&Number.isFinite(x.amount);
  sub('spese',a=>E=a.filter(ok));sub('ricorrenti',a=>R=a.filter(r=>r.next===''||/^\d{4}-\d\d-\d\d$/.test(r.next)));sub('rimborsi',a=>P=a.filter(ok));
- db.doc('impostazioni/casa').onSnapshot(s=>{const prima=nomi===null;nomi=s.exists;if(s.exists){S={...S,...s.data()};cfill();render()}else if(prima)go('casa')});
+ db.doc('impostazioni/casa').onSnapshot(s=>{const prima=nomi===null;nomi=s.exists;if(s.exists){S={...S,...s.data()};cfill();render()}else if(prima){$('casa').classList.add('primo');go('voci')}});
  Dati.stato(stato);Dati.invia();
 }
 cfill();go('mese');
 if(Dati.collegata())avvia();
-else{$('collega').hidden=false;document.querySelector('nav').hidden=true;$('fab').hidden=true;document.querySelector('.cols').parentNode.hidden=true;document.querySelector('.top').hidden=true;document.querySelector('h1').style.paddingBottom='20px'}
+else $('collega').hidden=false;
 $('collega').addEventListener('submit',e=>{e.preventDefault();if(!Dati.collega($('k-link').value))return $('k-err').textContent='Questo link non è completo. Copialo di nuovo per intero.';avvia();go('mese')});
 }
