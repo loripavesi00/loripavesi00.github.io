@@ -82,3 +82,4 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 #vista{width:min(860px,calc(100vw - 20px));gap:14px}#vista[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto;height:calc(100dvh - 20px)}#pagine{overflow:auto;overscroll-behavior:contain;border-radius:12px}#pagine img{display:block;width:100%;height:auto;margin-bottom:10px;background:#fff}
 @media(max-width:700px){#vista{width:100vw}#vista[open]{height:calc(100dvh - env(safe-area-inset-top) - 10px);padding-inline:12px}}
 body:has(dialog[open]){overflow:hidden}button:active{opacity:.7}
+.letta{text-align:center}.letta b{display:block;font-size:clamp(44px,14vw,60px);line-height:1.1;font-weight:800;letter-spacing:-.02em;white-space:nowrap}.letta p{color:var(--mut)}div#alleg .file{min-height:58px;font-size:18px;font-weight:800;border-radius:14px}#alleg.pieno .file{background:var(--teal);color:#fff}
