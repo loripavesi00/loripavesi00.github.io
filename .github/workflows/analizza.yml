@@ -10,6 +10,10 @@ on:
         description: Cancella l'analisi invece di scriverla
         type: boolean
         default: false
+      prova:
+        description: Controlla solo quali dati arrivano, senza scrivere niente
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency: analizza-${{ inputs.attivita }}
@@ -22,12 +26,13 @@ jobs:
         with:
           persist-credentials: false
       - name: Installa Claude
-        if: ${{ !inputs.cancella }}
+        if: ${{ !inputs.cancella && !inputs.prova }}
         run: npm install -g --no-audit --no-fund @anthropic-ai/claude-code@2.1.358
       - name: Leggi la seduta, scrivi l'analisi e mettila su Intervals
         env:
           ATTIVITA: ${{ inputs.attivita }}
           CANCELLA: ${{ inputs.cancella }}
+          PROVA: ${{ inputs.prova }}
           INTERVALS_KEY: ${{ secrets.INTERVALS_KEY }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
         run: node .github/analizza.mjs
