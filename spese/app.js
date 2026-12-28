@@ -21,12 +21,15 @@ const solo=c=>c==='spesa'||c==='cene',who=e=>solo(cat(e.cat))?nm(e.paidBy):'ognu
 const partA=e=>Math.round(e.amount*(e.shareA??50)/100);
 const balance=()=>E.filter(e=>solo(cat(e.cat))).reduce((t,e)=>t+(e.paidBy==='b'?-partA(e):e.amount-partA(e)),0)+P.reduce((t,p)=>t+(p.from==='b'?-p.amount:p.amount),0);
 const sum=l=>l.reduce((t,e)=>t+e.amount,0);
-/* Solo affitto e fibra si ripetono: stesso importo ogni mese, li registra l'app il giorno della scadenza. */
+/* Solo affitto e fibra si ripetono, con lo stesso importo ogni mese. */
 const FISSE=['affitto','fibra'],BASE=['luce','gas','acqua','tributi'];
 const fissa=r=>FISSE.includes(cat(r.cat))&&+r.every>0&&!!r.next&&r.amount>0&&(r.auto??+r.every===1);
-/* Una bolletta da pagare è un documento in "ricorrenti" con bolletta:true, importo e scadenza (next).
+/* Luce, gas, acqua e fibra hanno l'addebito in banca: il giorno della scadenza le registra l'app. Affitto (bonifico), Tari e le voci aggiunte si segnano a mano. */
+const inBanca=r=>['luce','gas','acqua','fibra'].includes(cat(r.cat));
+/* Una bolletta aggiunta è un documento in "ricorrenti" con bolletta:true, importo e scadenza (next).
    Vale come bolletta anche una voce della versione di prima con data e importo scritti a mano e mai registrata. */
 const daPagare=r=>r.bolletta?!!r.next:!FISSE.includes(cat(r.cat))&&!!r.next&&r.amount>0&&!E.some(e=>e.recId===r.id);
+const daFare=t=>[...R.filter(r=>fissa(r)&&!inBanca(r)),...R.filter(r=>daPagare(r)&&!inBanca(r))].filter(r=>vicina(r.next,t)).sort((x,y)=>x.next<y.next?-1:1);
 const bollette=()=>R.filter(daPagare).sort((x,y)=>x.next<y.next?-1:1);
 const label=e=>e.desc||CATS[cat(e.cat)][0];
 const breve=d=>pd(d).toLocaleDateString('it-IT',{day:'numeric',month:'short'});
@@ -49,29 +52,33 @@ function render(){
  const t=today();
  document.querySelectorAll('[data-tab]').forEach(b=>b.dataset.tab===tab?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
  document.querySelectorAll('[data-view]').forEach(v=>v.hidden=v.dataset.view!==tab);
- $('mname').textContent=cap(mname(t,{month:'long'}));
- $('giorno').innerHTML=[['spesa','Spesa'],['cene','Cena fuori'],['altro','Altro']].map(([c,n])=>`<button data-act="tocca" data-c="${c}">${ic(c)}<b>${n}</b></button>`).join('');
  if(!ready())return;
- $('tot').textContent=eur(sum(E.filter(e=>e.date.slice(0,7)===t.slice(0,7))));
  const b=balance();$('bal').textContent=b?`${nm(b>0?'b':'a')} deve ${eur(Math.abs(b))} a ${nm(b>0?'a':'b')}`:'Siete in pari';$('settleb').hidden=!b;
- tasti(t);scadenze(t);spese();
+ schede(t);scadenze(t);spese();
 }
-/* Un pulsante per voce, prima quelle con una scadenza. */
-function tasti(t){
- $('fisse').innerHTML=voci().map((v,i)=>{const f=v.fissa&&v.r&&fissa(v.r),b=!v.fissa&&sue(v)[0],d=f?v.r.next:b?b.next:'9',u=b&&vicina(b.next,t),e=!v.fissa&&!b&&storia(v)[0];
-  return {d,i,h:`<button class="${v.fissa&&!f?'vuota':''}" data-act="voce" data-k="${esc(v.k)}">${ic(v.c)}<b>${esc(v.nome)}</b><span class="${u?'urge':''}">${f?breve(d):v.fissa?'da impostare':b?(d<t?'scaduta '+breve(d):d===t?'scade oggi':'scade '+breve(d)):e?'ultima '+eu0(e.amount):'aggiungi'}</span></button>`}}).sort((x,y)=>x.d<y.d?-1:x.d>y.d?1:x.i-y.i).map(x=>x.h).join('');
+/* Casa: in grande quello che va pagato a mano entro due settimane, sotto una scheda per voce con costo e scadenza. */
+const mancano=(d,t)=>{const n=Math.round((pd(d)-pd(t))/864e5);return n<-1?`scaduta da ${-n} giorni`:n===-1?'scaduta ieri':n===0?'oggi':n===1?'domani':`tra ${n} giorni`};
+const fatto=r=>cat(r.cat)==='affitto'?'Pagato':'Pagata';
+function schede(t){
+ const D=daFare(t),V=voci();
+ $('dafare').innerHTML=D.map(r=>`<div class="prossima"><button class="apri" data-act="apriBolletta" data-id="${esc(r.id)}"><span class="row sp"><span class="row">${ic(r.cat)}<b>${esc(cat(r.cat)==='tributi'&&!r.desc?'Tari':label(r))}</b></span><span class="tra">${mancano(r.next,t)}</span></span><b class="big">${eur(r.amount)}</b></button><span class="row sp"><span>${fissa(r)?'Bonifico entro '+ildi(r.next):cap(quando(r.next,t))}</span><button class="fatto" data-act="pagata" data-id="${esc(r.id)}">${fatto(r)}</button></span></div>`).join('');
+ $('fisse').innerHTML=V.map((v,i)=>{
+  const f=v.fissa&&v.r&&fissa(v.r)?v.r:null;if(f&&D.includes(f))return;
+  const b=v.fissa?f:sue(v).find(b=>!D.includes(b));if(!b&&!v.fissa&&sue(v).length)return;
+  const e=!b&&storia(v)[0];
+  return {d:b?b.next:'9',i,h:`<button data-act="voce" data-k="${esc(v.k)}"><span class="row sp">${ic(v.c)}<span class="quando">${b?breve(b.next):e?breve(e.date):''}</span></span><b>${esc(v.nome)}</b><b class="costo">${b||e?eur((b||e).amount):'–'}</b><small>${b?(inBanca(b)?'addebito automatico':f?'bonifico':'da pagare'):v.fissa?'da impostare':e?'ultima pagata':'nessuna bolletta'}</small></button>`}}).filter(Boolean).sort((x,y)=>x.d<y.d?-1:x.d>y.d?1:x.i-y.i).map(x=>x.h).join('');
 }
-const carta=(b,t=today(),nome=label(b)+', ')=>`<div class="avviso">${ic(b.cat)}<button class="apri" data-act="apriBolletta" data-id="${esc(b.id)}"><b>${esc(nome?nome+quando(b.next,t):cap(quando(b.next,t)))}</b><small>${eur(b.amount)}</small></button><button data-act="pagata" data-id="${esc(b.id)}" aria-label="${esc(label(b))}: pagata">Pagata</button></div>`;
+const carta=(b,t=today(),nome=label(b)+', ')=>`<div class="avviso ${inBanca(b)?'calmo':''}">${ic(b.cat)}<button type="button" class="apri" data-act="apriBolletta" data-id="${esc(b.id)}"><b>${esc(nome?nome+quando(b.next,t):cap(quando(b.next,t)))}</b><small>${eur(b.amount)}${inBanca(b)?', addebito automatico':''}</small></button>${inBanca(b)?'':`<button type="button" data-act="pagata" data-id="${esc(b.id)}" aria-label="${esc(label(b))}: ${fatto(b).toLowerCase()}">${fatto(b)}</button>`}</div>`;
 /* Le bollette aggiunte, più affitto e fibra dei prossimi tre mesi. */
 function scadenze(t){
  const B=bollette(),per={};
- $('paga').innerHTML=B.filter(b=>vicina(b.next,t)).map(b=>carta(b,t)).join('');
+ $('paga').innerHTML=daFare(t).map(b=>carta(b,t)).join('');
  const metti=(r,d)=>(per[d<t?t.slice(0,7):d.slice(0,7)]??=[]).push({r,d});
  B.forEach(b=>metti(b,b.next));const fine=madd(t,2);
  for(const r of R.filter(fissa)){let d=r.next;for(let i=0;i<9&&d.slice(0,7)<=fine;i++){metti(r,d);d=dadd(d,+r.every,r.day)}}
  $('arrivo').innerHTML=Object.keys(per).sort().map(m=>gruppo(cap(mname(m,{month:'long'}))+(m.slice(0,4)===t.slice(0,4)?'':' '+m.slice(0,4)),eur(per[m].reduce((s,x)=>s+x.r.amount,0)),
-  per[m].sort((x,y)=>x.d<y.d?-1:1).map(({r,d})=>riga(r.cat,esc(label(r)),fissa(r)?`${dname(d)}, in automatico`:cap(quando(d,t)),eur(r.amount),fissa(r)?`data-act="voce" data-k="${esc(r.id)}"`:`data-act="apriBolletta" data-id="${esc(r.id)}"`)))).join('')
-  +(B.length?'':'<div class="carta"><b>Nessuna bolletta da pagare</b><p>Quando ne arriva una, toccala nella pagina Casa e scrivi importo e scadenza.</p><button data-tab="casa">Vai a Casa</button></div>');
+  per[m].sort((x,y)=>x.d<y.d?-1:1).map(({r,d})=>riga(r.cat,esc(label(r)),inBanca(r)?`${dname(d)}, automatico`:fissa(r)?`${dname(d)}, bonifico`:cap(quando(d,t)),eur(r.amount),fissa(r)?`data-act="voce" data-k="${esc(r.id)}"`:`data-act="apriBolletta" data-id="${esc(r.id)}"`)))).join('')
+  +(B.length?'':'<div class="carta"><b>Nessuna bolletta in arrivo</b><p>Quando ne ricevi una, in Casa tocca Bolletta e scrivi importo e scadenza.</p><button data-tab="casa">Vai a Casa</button></div>');
 }
 let anno=false,filtro='';
 const scelte=()=>E.filter(e=>e.date.startsWith(anno?month.slice(0,4)+'-':month));
@@ -87,7 +94,7 @@ function spese(){
 function list(L=scelte()){
  const q=$('q').hidden?'':$('q').value.trim().toLowerCase(),t=today(),ieri=iso(new Date(pd(t).getTime()-12*36e5));
  const a=[...L,...(filtro?[]:P.filter(p=>p.date.startsWith(anno?month.slice(0,4)+'-':month)).map(p=>({...p,reimb:1})))].filter(e=>(!filtro||cat(e.cat)===filtro)&&(!q||(e.reimb?'rimborso '+nm(e.from):label(e)+' '+CATS[cat(e.cat)][0]+' '+who(e)+' '+inp(e.amount)).toLowerCase().includes(q))).sort((x,y)=>x.date===y.date?(y.ts||0)-(x.ts||0):x.date<y.date?1:-1);
- if(!a.length){$('list').innerHTML=E.length?`<p class="mut nota">${q?'Nessuna spesa corrisponde alla ricerca.':'Nessuna spesa in questo '+(anno?'anno':'mese')+'.'}</p>`:'<div class="carta"><b>Cominciate da qui</b><p>Aggiungi la prima spesa toccando la sua voce nella pagina Casa.</p><button data-tab="casa">Vai a Casa</button></div>';return}
+ if(!a.length){$('list').innerHTML=E.length?`<p class="mut nota">${q?'Nessuna spesa corrisponde alla ricerca.':'Nessuna spesa in questo '+(anno?'anno':'mese')+'.'}</p>`:'<div class="carta"><b>Cominciate da qui</b><p>Aggiungi la prima spesa dai pulsanti nella pagina Casa.</p><button data-tab="casa">Vai a Casa</button></div>';return}
  const g={};for(const e of a)(g[e.date]??=[]).push(e);
  const chi=w=>`<i class="ava ${w==='b'?'b':''}" aria-hidden="true">${esc(nm(w)[0]?.toUpperCase())}</i>${esc(nm(w))}`,quota=e=>(e.shareA??50)==50?'':`, ${+e.shareA}% ${esc(S.a)}`;
  $('list').innerHTML=Object.entries(g).map(([d,r])=>gruppo(d===t?'Oggi':d===ieri?'Ieri':cap(pd(d).toLocaleDateString('it-IT',{weekday:'long',day:'numeric',...(anno?{month:'long'}:{})})),'',r.map(e=>e.reimb
@@ -121,16 +128,16 @@ const ultime=v=>{const u=storia(v).slice(0,4);return u.length?`<div><p class="la
 /* La voce aperta: bollette da pagare, ultime pagate e il pulsante per aggiungerne una. */
 function foglioVoce(v){
  const f=v.fissa&&v.r&&fissa(v.r);
- foglio('voce',{k:v.k},capo(v.c,esc(v.nome),f?`${eur(v.r.amount)} ogni ${+v.r.every===1?'mese':v.r.every+' mesi'}, in automatico. Prossima ${ildi(v.r.next)}.`:'')+(f?'':sue(v).map(b=>carta(b,today(),'')).join(''))+ultime(v)
+ foglio('voce',{k:v.k},capo(v.c,esc(v.nome),f?`${eur(v.r.amount)} ogni ${+v.r.every===1?'mese':v.r.every+' mesi'}, ${inBanca(v.r)?'addebito automatico':'con bonifico'}. Prossimo ${ildi(v.r.next)}.`:'')+(f?(inBanca(v.r)?'':carta(v.r,today(),'')):sue(v).map(b=>carta(b,today(),'')).join(''))+ultime(v)
   +(f?'<button type="button" class="main grosso" data-act="fissa">Cambia importo o giorno</button>':'<button type="button" class="main grosso" data-act="bolletta">Aggiungi bolletta</button>'));
 }
 /* Una bolletta: importo e scadenza, come sono scritti sulla carta. */
 function foglioBolletta(kind,v){
  ed={kind,v,rap:true};const w=trova(v.k);
- $('form').innerHTML=`${capo(v.cat,esc(v.nome),kind==='edbol'?'Bolletta da pagare':'Nuova bolletta')}
+ $('form').innerHTML=`${capo(v.cat,esc(v.nome),kind==='edbol'?'Bolletta in arrivo':'Nuova bolletta')}
  <output id="cifra" aria-label="Importo" aria-live="polite"></output>${tastiera()}
  <label>Scadenza scritta sulla bolletta<input id="f-date" name="date" type="date" value="${esc(v.date)}"></label><p class="err" id="ferr" role="alert"></p>
- <div class="two chi"><button type="button" class="tenue" data-act="giaPagata">Già pagata</button><button class="main">Salva</button></div>
+ ${inBanca(v)?'<p class="mut">Addebito automatico: la registro io alla scadenza.</p><div class="chi"><button class="main">Salva</button></div>':'<div class="two chi"><button type="button" class="tenue" data-act="giaPagata">Già pagata</button><button class="main">Salva</button></div>'}
  ${kind==='edbol'?'<button type="button" class="link" data-act="eliminaBolletta">Elimina bolletta</button>':w&&storia(w).length?'<button type="button" class="link" data-act="vediVoce">Vedi le ultime pagate</button>':''}`;
  cifra();$('dlg').className='foglio rapido';if(!$('dlg').open)$('dlg').showModal();$('dt').focus();
 }
@@ -147,10 +154,17 @@ async function salvaBolletta(pagata){
 }
 /* Pagata: la bolletta diventa una spesa di oggi. L'id dipende da bolletta e scadenza: due telefoni insieme non la doppiano. */
 async function paga(b,prima=b){
+ if(fissa(b))return pagaAffitto(b);
  const p='spese/'+b.id+(b.next?'-'+b.next:''),vecchia=prima&&!prima.bolletta,e={cat:b.cat,desc:b.desc||'',amount:b.amount,date:today(),paidBy:b.paidBy||'a',shareA:b.shareA??50,ts:Date.now()};
  if(b.next)e.due=b.next;if(b.voce)e.voce=b.voce;if(vecchia)e.recId=b.id;
  if(await run(async()=>{await db.doc(p).set(e);if(vecchia)await db.doc('ricorrenti/'+b.id).update({next:'',every:0});else if(prima)await db.doc('ricorrenti/'+b.id).delete()}))
   toast(`${label(b)} ${eur(b.amount)}, pagata`,async()=>{await db.doc(p).delete();if(prima)await db.doc('ricorrenti/'+b.id).set(strip(prima))},'Annulla');
+}
+/* L'affitto conta nel mese della sua scadenza, anche se il bonifico parte qualche giorno prima. */
+async function pagaAffitto(r){
+ const p='spese/'+r.id+'-'+r.next,e={cat:r.cat,desc:r.desc||'',amount:r.amount,date:r.next,paidBy:r.paidBy||'a',shareA:r.shareA??50,ts:Date.now(),recId:r.id,due:r.next};
+ if(await run(async()=>{await db.doc(p).set(e);await db.doc('ricorrenti/'+r.id).update({next:dadd(r.next,+r.every,r.day)})}))
+  toast(`${label(r)} di ${mname(r.next,{month:'long'})}, pagato`,async()=>{await db.doc(p).delete();await db.doc('ricorrenti/'+r.id).update({next:r.next})},'Annulla');
 }
 async function eliminaBolletta(){
  const b=R.find(r=>r.id===ed.v.id);$('dlg').close();if(!b)return;
@@ -158,7 +172,7 @@ async function eliminaBolletta(){
 }
 /* Affitto e fibra: importo e prossima scadenza, poi fa tutto l'app. */
 function foglioFissa(v){
- const r=v.r;foglio('fissa',{id:r?.id,cat:v.c},capo(v.c,esc(v.nome),'Uguale ogni mese, si registra da sola')+`<label>Importo in euro<input id="f-amt" name="amt" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${r?inp(r.amount):''}"></label>
+ const r=v.r;foglio('fissa',{id:r?.id,cat:v.c},capo(v.c,esc(v.nome),inBanca({cat:v.c})?'Uguale ogni mese, addebito automatico':'Uguale ogni mese, con bonifico')+`<label>Importo in euro<input id="f-amt" name="amt" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${r?inp(r.amount):''}"></label>
  <label>Prossima scadenza<input id="f-date" name="date" type="date" value="${r?.next||(v.c==='affitto'?madd(today(),1)+'-01':'')}"></label><p class="mut" id="hauto"></p><p class="err" id="ferr" role="alert"></p><button class="main grosso">Salva</button>`);split();
 }
 async function salvaFissa(){
@@ -166,6 +180,30 @@ async function salvaFissa(){
  if(!(m>0))return er('Scrivi un importo valido, per esempio 850.');if(!/^\d{4}-\d\d-\d\d$/.test(v.date))return er('Scegli la prossima scadenza.');
  q.busy=true;const n={cat:v.cat,desc:r?.desc||'',paidBy:r?.paidBy||'a',shareA:r?.shareA??S.share,every:+r?.every||1,auto:true,amount:m,next:v.date,day:r&&r.next===v.date?r.day:+v.date.slice(8)};
  $('dlg').close();if(await run(()=>db.doc('ricorrenti/'+(r?r.id:nuovoId())).set(n)))toast('Salvato');
+}
+/* Il pulsante Bolletta: quale voce, oppure il testo preparato da Claude. */
+function foglioQuale(){
+ foglio('quale',{},capo('','Quale bolletta?')+`<div class="scelta">${voci().filter(v=>!v.fissa).map(v=>`<button type="button" data-act="bolletta" data-k="${esc(v.k)}">${ic(v.c)}<b>${esc(v.nome)}</b></button>`).join('')}</div><button type="button" class="tenue grosso incolla" data-act="incolla">${icona('M8 5H5v16h14V5h-3M8 3h8v5H8z')}Incolla da Claude</button><button type="button" class="link" data-act="gestisci">Aggiungi o togli una voce</button>`);
+}
+/* Una bolletta per riga: voce; importo; scadenza (gg/mm/aaaa). */
+function leggi(testo){
+ const ok=[],no=[],V=voci().filter(v=>!v.fissa),b=bollette();
+ for(const l of testo.split(/\r?\n/).map(l=>l.trim()).filter(l=>/[;\t|]/.test(l))){
+  const [n='',a='',d='']=l.split(/[;\t|]/).map(x=>x.trim()),m=money(a),g=d.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/),q=g?`${g[3]}-${p2(g[2])}-${p2(g[1])}`:d,v=V.find(v=>[v.nome,CATS[v.c][0]].some((x,i)=>(i===0||!v.mia)&&x.toLowerCase()===n.toLowerCase()));
+  const perche=!v?'voce non presente in Casa':!(m>0)?'importo non valido':!/^\d{4}-\d\d-\d\d$/.test(q)||iso(pd(q))!==q?'scadenza non valida':[...b.map(x=>[x,x.next]),...E.map(x=>[x,x.due])].some(([x,s])=>s===q&&x.amount===m&&sua(v,x))||ok.some(x=>x.v===v&&x.m===m&&x.d===q)?'c’è già':'';
+  if(perche)no.push([n||'Riga senza voce',perche]);else ok.push({v,m,d:q});
+ }
+ return {ok,no};
+}
+function foglioIncolla(testo){
+ const {ok,no}=leggi(testo||'');
+ if(!ok.length&&!no.length)foglio('incolla',{},capo('','Incolla da Claude','Tieni premuto nel riquadro e scegli Incolla.')+`<textarea id="f-testo" rows="5" aria-label="Testo di Claude" placeholder="Luce; 92,10; 21/01/2027"></textarea>${testo?'<p class="err">Nel testo copiato non ci sono bollette.</p>':''}`);
+ else foglio('incolla',{ok},capo('',ok.length===1?'1 bolletta da aggiungere':ok.length?ok.length+' bollette da aggiungere':'Niente da aggiungere')+(ok.length?`<ul class="carta">${ok.map(({v,m,d})=>`<li><div class="rv">${ic(v.c)}<span><b>${esc(v.nome)}</b><small>${cap(quando(d))}${d.slice(0,4)===today().slice(0,4)?'':' '+d.slice(0,4)}</small></span><span class="num">${eur(m)}</span></div></li>`).join('')}</ul>`:'')+no.map(([n,p])=>`<p class="err">${esc(n)}: ${p}.</p>`).join('')+(ok.length?`<button class="main grosso">${ok.length===1?'Aggiungi':'Aggiungi tutte'}</button>`:'<button type="button" class="tenue grosso" data-act="close">Chiudi</button>'));
+}
+async function incolla(){let t='';try{t=await navigator.clipboard.readText()}catch{}if(ed?.kind==='quale')foglioIncolla(t)}
+async function aggiungiTutte(){
+ const a=ed.v.ok||[];if(!a.length||ed.busy)return;ed.busy=true;$('dlg').close();
+ if(await run(async()=>{for(const {v,m,d} of a)await db.doc('ricorrenti/'+nuovoId()).set({cat:v.c,desc:v.mia?v.r.desc||'':'',amount:m,next:d,day:+d.slice(8),every:0,bolletta:true,paidBy:'a',shareA:S.share,...(v.mia?{voce:v.k}:{})})}))toast(a.length===1?'Bolletta aggiunta':a.length+' bollette aggiunte');
 }
 /* Quali voci avere in Casa. */
 function foglioVoci(){
@@ -196,7 +234,7 @@ async function salvaNomi(){
  if(v.share===''||!Number.isInteger(n)||n<0||n>100)return er('La quota deve essere un numero intero da 0 a 100.');
  if(await run(()=>casa({a:v.a.trim(),b:v.b.trim(),share:n}))){$('dlg').close();toast('Salvato')}
 }
-const gia=c=>R.some(r=>cat(r.cat)===c&&c!=='altro'&&fissa(r))?`${CATS[c][0]} si registra già da sola: aggiungila solo se è una spesa in più.`:'';
+const gia=c=>R.some(r=>cat(r.cat)===c&&c!=='altro'&&fissa(r))?inBanca({cat:c})?`${CATS[c][0]} si registra già da sola: aggiungila solo se è una spesa in più.`:`${CATS[c][0]} si registra quando premi Pagato in Casa: aggiungilo solo se è una spesa in più.`:'';
 function open(kind,v){
  $('dlg').className='foglio';ed={kind,v};const re=/settle|reimb/.test(kind),old=/^ed/.test(kind);
  const who=[['a',esc(S.a)],['b',esc(S.b)]];
@@ -213,7 +251,7 @@ function open(kind,v){
 }
 function vals(){const o={...ed.v};delete o.auto;new FormData($('form')).forEach((x,k)=>o[k]=x);return o}
 function split(){
- if($('hauto')){const n=quante(vals());$('hauto').textContent=n>1?`La data è passata: registro ${n} pagamenti, fino a oggi.`:n?'La registro subito, con la data che hai scelto.':'La registro quel giorno, appena uno di voi apre l’app.'}
+ if($('hauto')){const n=quante(vals());$('hauto').textContent=!inBanca(vals())?'Due settimane prima lo trovi in alto in Casa.':n>1?`La data è passata: registro ${n} pagamenti, fino a oggi.`:n?'La registro subito, con la data che hai scelto.':'La registro quel giorno, appena uno di voi apre l’app.'}
  const s=$('split');if(!s)return;const v=vals();
  if($('gia'))$('gia').textContent=ed.kind==='new'?gia(v.cat):'';
  const m=money(v.amt),sh=+v.share;$('payer').hidden=!solo(v.cat);s.textContent=v.share===''||!(sh>=0&&sh<=100)?'':m>0?`${S.a} ${eur(Math.round(m*sh/100))}, ${S.b} ${eur(m-Math.round(m*sh/100))}`:`${S.a} ${sh}%, ${S.b} ${100-sh}%`}
@@ -223,12 +261,13 @@ async function run(f){try{await f();return true}catch(e){toast(why(e));return fa
 const strip=({id,...o})=>o;
 const quante=v=>{let n=0,d=v.date;if(!/^\d{4}-\d\d-\d\d$/.test(d))return 0;while(d<=today()&&n<36){n++;d=dadd(d,1,+v.date.slice(8))}return n};
 const nuovoId=()=>Date.now().toString(36)+'-'+crypto.randomUUID().slice(0,8);
-/* Registra le voci fisse arrivate a scadenza. Il nome della spesa dipende da voce e data: due telefoni insieme non la doppiano. */
+/* Registra gli addebiti arrivati a scadenza: la fibra e le bollette di luce, gas e acqua. L'id dipende da voce e data: due telefoni insieme non li doppiano. */
 function automatiche(){
- const t=today(),fatte=[];
- for(const r of [...R].filter(fissa)){let d=r.next,n=0;while(d<=t&&n<36){const id=r.id+'-'+d;if(!E.some(e=>e.id===id))db.doc('spese/'+id).set({cat:r.cat,desc:r.desc||'',amount:r.amount,date:d,paidBy:r.paidBy||'a',shareA:r.shareA??50,ts:Date.now(),recId:r.id,due:d,auto:true});d=dadd(d,+r.every,r.day);n++}
+ const t=today(),fatte=[],metti=(r,d)=>{const id=r.id+'-'+d;if(!E.some(e=>e.id===id))db.doc('spese/'+id).set({cat:r.cat,desc:r.desc||'',amount:r.amount,date:d,paidBy:r.paidBy||'a',shareA:r.shareA??50,ts:Date.now(),due:d,auto:true,...(r.bolletta?{}:{recId:r.id})})};
+ for(const r of R.filter(r=>fissa(r)&&inBanca(r))){let d=r.next,n=0;while(d<=t&&n<36){metti(r,d);d=dadd(d,+r.every,r.day);n++}
   if(n){db.doc('ricorrenti/'+r.id).update({next:d});fatte.push(label(r))}}
- if(fatte.length)toast('Registrate da sole: '+fatte.join(', '));
+ for(const b of bollette().filter(b=>inBanca(b)&&b.next<=t)){metti(b,b.next);if(b.bolletta)db.doc('ricorrenti/'+b.id).delete();else db.doc('ricorrenti/'+b.id).update({next:'',every:0});fatte.push(label(b))}
+ if(fatte.length)toast('Addebiti registrati: '+fatte.join(', '));
 }
 async function save(){
  const q=ed;if(!q||q.busy)return;const v=vals(),re=/settle|reimb/.test(q.kind),m=money(v.amt),er=t=>{$('ferr').textContent=t};
@@ -263,9 +302,9 @@ const ACT={
  voce(b){const v=trova(b.dataset.k);if(!v)return;if(v.fissa&&!(v.r&&fissa(v.r)))foglioFissa(v);else if(v.fissa||sue(v).length)foglioVoce(v);else ACT.bolletta(b)},
  bolletta(b){const v=trova(b.dataset.k||ed?.v.k);v&&foglioBolletta('bolletta',{k:v.k,nome:v.nome,cat:v.c,desc:v.mia?v.r.desc||'':'',voce:v.mia?v.k:'',amt:'',date:''})},
  vediVoce(){const v=trova(ed.v.k);v&&foglioVoce(v)},fissa(){const v=trova(ed.v.k);v&&foglioFissa(v)},giaPagata(){salvaBolletta(true)},eliminaBolletta,
- apriBolletta(b){const r=R.find(x=>x.id===b.dataset.id);r&&foglioBolletta('edbol',{id:r.id,nome:label(r),cat:cat(r.cat),amt:inp(r.amount),date:r.next})},
+ apriBolletta(b){const r=R.find(x=>x.id===b.dataset.id);if(!r)return;if(fissa(r))return foglioFissa(trova(r.id));foglioBolletta('edbol',{id:r.id,nome:label(r),cat:cat(r.cat),amt:inp(r.amount),date:r.next})},
  pagata(b){const r=R.find(x=>x.id===b.dataset.id);if($('dlg').open)$('dlg').close();r&&paga(r)},
- gestisci:foglioVoci,togliVoce(b){togliVoce(b.dataset.k)},async rimetti(b){if(await run(()=>casa({tolte:(S.tolte||[]).filter(c=>c!==b.dataset.c)})))foglioVoci()},
+ quale:foglioQuale,incolla,gestisci:foglioVoci,togliVoce(b){togliVoce(b.dataset.k)},async rimetti(b){if(await run(()=>casa({tolte:(S.tolte||[]).filter(c=>c!==b.dataset.c)})))foglioVoci()},
  impost,nomi:fogliNomi,
  tocca(b){rapido('new',{...blank(),cat:b.dataset.c})},
  tasto(b){tasto(b.dataset.k)},paga(b){ed.v.paidBy=b.dataset.p;save()},cambia(){open('new',vals())},
@@ -278,13 +317,13 @@ const ACT={
 };
 function go(t){tab=['casa','scadenze','spese'].includes(t)?t:'casa';render();scrollTo(0,0)}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act],[data-tab]');if(!b)return;if(b.dataset.tab)return go(b.dataset.tab);if(!ready()&&!/^close$/.test(b.dataset.act))return;ACT[b.dataset.act](b)});
-$('form').addEventListener('submit',e=>{e.preventDefault();const k=ed?.kind,f={nomi:salvaNomi,voci:aggiungiVoce,fissa:salvaFissa,bolletta:()=>salvaBolletta(),edbol:()=>salvaBolletta()}[k];if(f)f();else if(ed&&!ed.sola)save()});$('form').addEventListener('input',()=>{const e=$('ferr');if(e)e.textContent='';split()});
+$('form').addEventListener('submit',e=>{e.preventDefault();const k=ed?.kind,f={nomi:salvaNomi,voci:aggiungiVoce,fissa:salvaFissa,bolletta:()=>salvaBolletta(),incolla:aggiungiTutte,edbol:()=>salvaBolletta()}[k];if(f)f();else if(ed&&!ed.sola)save()});$('form').addEventListener('input',()=>{const e=$('ferr');if(e)e.textContent='';split();if($('f-testo')?.value.includes(';'))foglioIncolla($('f-testo').value)});
 $('dlg').addEventListener('close',()=>{if(!$('dlg').open)ed=null});
 /* dal Mac l'importo si scrive anche con la tastiera */
-$('dlg').addEventListener('keydown',e=>{if(!ed?.rap||e.target.matches('input')||e.metaKey||e.ctrlKey||e.altKey)return;const k=e.key==='.'?',':e.key==='Backspace'?'via':e.key;if(/^(\d|,|via)$/.test(k)){e.preventDefault();tasto(k)}});
+$('dlg').addEventListener('keydown',e=>{if(!ed?.rap||e.target.matches('input,textarea')||e.metaKey||e.ctrlKey||e.altKey)return;const k=e.key==='.'?',':e.key==='Backspace'?'via':e.key;if(/^(\d|,|via)$/.test(k)){e.preventDefault();tasto(k)}});
 $('q').addEventListener('input',()=>list());
 /* un tocco fuori chiude i fogli in cui non c'è niente da perdere */
-$('dlg').addEventListener('click',e=>{if(e.target===$('dlg')&&(ed?.rap?!ed.nuovo:ed?.sola&&['voce','impost'].includes(ed.kind)))$('dlg').close()});
+$('dlg').addEventListener('click',e=>{if(e.target===$('dlg')&&(ed?.rap?!ed.nuovo:ed?.sola&&['voce','impost','quale'].includes(ed.kind)))$('dlg').close()});
 const note=t=>{$('note').textContent=t;$('note').hidden=!t};
 let nomi=null;
 function stato(s){
