@@ -160,7 +160,7 @@ async function paga(b,prima=b){
  if(fissa(b))return pagaAffitto(b);
  const p='spese/'+b.id+(b.next?'-'+b.next:''),vecchia=prima&&!prima.bolletta,e={cat:b.cat,desc:b.desc||'',amount:b.amount,date:today(),paidBy:b.paidBy||'a',shareA:b.shareA??50,ts:Date.now()};
  if(b.next)e.due=b.next;if(b.voce)e.voce=b.voce;if(b.pdf)e.pdf=b.pdf;if(vecchia)e.recId=b.id;
- if(await run(async()=>{await db.doc(p).set(e);if(vecchia)await db.doc('ricorrenti/'+b.id).update({next:'',every:0});else if(prima)await db.doc('ricorrenti/'+b.id).delete()}))
+ if(await run(async()=>{await db.doc(p).set(e);if(vecchia)await db.doc('ricorrenti/'+b.id).update({next:'',every:0,pdf:null});else if(prima)await db.doc('ricorrenti/'+b.id).delete()}))
   toast(`${label(b)} ${eur(b.amount)}, pagata`,async()=>{await db.doc(p).delete();if(prima)await db.doc('ricorrenti/'+b.id).set(strip(prima))},'Annulla');
 }
 /* L'affitto conta nel mese della sua scadenza, anche se il bonifico parte qualche giorno prima. */
@@ -172,6 +172,30 @@ async function pagaAffitto(r){
 async function eliminaBolletta(){
  const b=R.find(r=>r.id===ed.v.id);$('dlg').close();if(!b)return;
  if(await run(()=>b.bolletta?db.doc('ricorrenti/'+b.id).delete():db.doc('ricorrenti/'+b.id).update({next:'',every:0})))toast('Bolletta eliminata',()=>db.doc('ricorrenti/'+b.id).set(strip(b)));
+}
+/* I PDF che Claude mette in Drive, con nome "voce; importo; aaaa-mm-gg": li collego alla bolletta con quella scadenza, o la creo.
+   Un file si archivia solo al giro dopo, quando la bolletta che lo contiene è già salvata su Google. L'id nasce dal file: due telefoni insieme non la doppiano. */
+let prossimo=0,cerco=false;
+async function arrivi(){
+ if(cerco||!ready()||nomi===null||Date.now()<prossimo)return;cerco=true;prossimo=Date.now()+12e4;const nuove=[];
+ try{for(const f of await Dati.arrivi()){
+  if([...R,...E].some(x=>x.pdf?.id===f.id)){await Dati.archivia(f.id);continue}
+  const [n='',a='',d='']=f.nome.replace(/\.\w+$/,'').split(';').map(x=>x.trim()),m=money(a),v=voci().find(v=>v.nome.toLowerCase()===n.toLowerCase());
+  if(!v||!(m>0)||!/^\d{4}-\d\d-\d\d$/.test(d)||iso(pd(d))!==d||!TIPI[f.tipo])continue;
+  const pdf={id:f.id,nome:`${d} ${v.nome}.${TIPI[f.tipo]}`,tipo:f.tipo};
+  if(v.fissa){
+   /* una volta al mese: il PDF va sulla spesa di quel mese, quindi aspetta l'addebito */
+   const e=storia(v).find(e=>!e.pdf&&e.date.slice(0,7)===d.slice(0,7));
+   if(e)db.doc('spese/'+e.id).update({pdf});else if(!v.r&&v.c==='fibra')db.doc('ricorrenti/arr-'+f.id).set({cat:v.c,desc:'',paidBy:'a',shareA:S.share,every:1,auto:true,amount:m,next:d,day:+d.slice(8)});else continue;
+  }else{
+   const b=sue(v).find(b=>b.next===d),e=!b&&storia(v).find(e=>e.due===d||!e.due&&e.amount===m&&Math.abs(pd(e.date)-pd(d))<8*864e5),x=b||e;
+   if(x?.pdf)continue;
+   if(x)db.doc((b?'ricorrenti/':'spese/')+x.id).update({pdf});
+   else db.doc('ricorrenti/arr-'+f.id).set({cat:v.c,desc:v.mia?v.r.desc||'':'',amount:m,next:d,day:+d.slice(8),every:0,bolletta:true,paidBy:'a',shareA:S.share,...(v.mia?{voce:v.k}:{}),pdf});
+  }
+  nuove.push(v.nome);
+ }}catch(e){console.warn('arrivi',e?.code||e)}
+ cerco=false;if(nuove.length){prossimo=0;toast('Da Claude: '+nuove.join(', '))}
 }
 /* L'allegato sta in Drive: nella bolletta, e poi nella spesa, restano solo id, nome e tipo del file. */
 const TIPI={'application/pdf':'pdf','image/jpeg':'jpg','image/png':'png'};
@@ -322,7 +346,7 @@ function automatiche(){
  const t=today(),fatte=[],metti=(r,d)=>{const id=r.id+'-'+d;if(!E.some(e=>e.id===id))db.doc('spese/'+id).set({cat:r.cat,desc:r.desc||'',amount:r.amount,date:d,paidBy:r.paidBy||'a',shareA:r.shareA??50,ts:Date.now(),due:d,auto:true,...(r.bolletta?{}:{recId:r.id}),...(r.pdf?{pdf:r.pdf}:{})})};
  for(const r of R.filter(r=>fissa(r)&&inBanca(r))){let d=r.next,n=0;while(d<=t&&n<36){metti(r,d);d=dadd(d,+r.every,r.day);n++}
   if(n){db.doc('ricorrenti/'+r.id).update({next:d});fatte.push(label(r))}}
- for(const b of bollette().filter(b=>inBanca(b)&&b.next<=t)){metti(b,b.next);if(b.bolletta)db.doc('ricorrenti/'+b.id).delete();else db.doc('ricorrenti/'+b.id).update({next:'',every:0});fatte.push(label(b))}
+ for(const b of bollette().filter(b=>inBanca(b)&&b.next<=t)){metti(b,b.next);if(b.bolletta)db.doc('ricorrenti/'+b.id).delete();else db.doc('ricorrenti/'+b.id).update({next:'',every:0,pdf:null});fatte.push(label(b))}
  if(fatte.length)toast('Addebiti registrati: '+fatte.join(', '));
 }
 async function save(){
@@ -388,7 +412,7 @@ function stato(s){
  const n=s.coda===1?'1 modifica da inviare':s.coda+' modifiche da inviare',muto=s.errore?.code==='muto';
  note(!s.errore?(nomi===false?'Per cominciare, scrivi i vostri nomi nelle impostazioni.':''):!s.pronto?(navigator.onLine?'Google non risponde. Riprovo da sola tra poco. Se continua, controlla il link di collegamento.':'Sei senza rete. La prima volta serve per caricare i dati.')
   :!muto?`Lo script su Google ha dato un errore${s.errore.message?': '+s.errore.message:''}. ${s.coda?n+': restano salvate su questo telefono.':'Vedi gli ultimi dati salvati.'}`:s.coda?`${n}: ${s.coda===1?'parte da sola':'partono da sole'} quando torna il collegamento.`:'Senza collegamento: vedi gli ultimi dati salvati su questo telefono.');
- if(s.fresco&&!s.errore&&!s.coda)automatiche();
+ if(s.fresco&&!s.errore&&!s.coda){automatiche();arrivi()}
  if(!s.pronto&&s.errore)$('bal').textContent='Dati non ancora disponibili';
 }
 function avvia(){

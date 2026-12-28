@@ -25,8 +25,8 @@ const Dati = (() => {
     if (occupato || !conf) return; occupato = true; const ops = coda.slice(0, 100), id = conf;
     try {
       const r = await chiama(ops.length ? 'scrivi' : 'tutto', ops.length ? { ops } : { rev: D?.rev });
-      if (id !== conf) return;
-      coda = coda.slice(ops.length); if (!r.uguale) D = { docs: r.docs, rev: r.rev }; L.set('file', !!r.file); L.set('dati', D); L.set('coda', coda); errore = null; fresco = true;
+      if (id !== conf) return; L.set('file', r.file || 0);
+      coda = coda.slice(ops.length); if (!r.uguale) D = { docs: r.docs, rev: r.rev }; L.set('dati', D); L.set('coda', coda); errore = null; fresco = true;
     } catch (e) { errore = e } finally { occupato = false }
     avvisa(); if (coda.length && !errore) invia();
   }
@@ -60,6 +60,6 @@ const Dati = (() => {
   setInterval(() => { if (!document.hidden) invia() }, 45000);
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
   /* gli allegati passano solo con la rete: non entrano nella coda */
-  const salvaFile = f => chiama('salvaFile', f, 180000), leggiFile = id => chiama('leggiFile', { id }, 180000);
-  return { db, salvaFile, leggiFile, file: () => !!L.get('file'), invia, copia, invito, collegata: () => !!conf, stato(f) { suStato = f; avvisa() }, collega(s) { const id = leggi(s); if (id) usa(id); return !!id } };
+  const salvaFile = f => chiama('salvaFile', f, 180000), leggiFile = id => chiama('leggiFile', { id }, 180000), arrivi = async () => L.get('file') >= 2 ? (await chiama('arrivi', {})).file : [], archivia = id => chiama('archivia', { id });
+  return { db, salvaFile, leggiFile, arrivi, archivia, file: () => !!L.get('file'), invia, copia, invito, collegata: () => !!conf, stato(f) { suStato = f; avvisa() }, collega(s) { const id = leggi(s); if (id) usa(id); return !!id } };
 })();
