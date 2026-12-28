@@ -19,9 +19,16 @@
 
   window.Coach = { key: () => L.get('coach.chiave') || '', db, stale: null, first: false, today: () => ymd(new Date()) };
 
+  /* una finestra aperta resta con l'app di quando si è aperta: se online ce n'è una nuova, riparte con quella */
+  let mia = null, cerca = null;
+  const impronta = async b => [...new Uint8Array(await crypto.subtle.digest('SHA-256', b))].join();
+  Coach.nuova = () => cerca = cerca || (async () => {
+    try { const r = await fetch('app.bin', { cache: 'no-cache' }); if (!mia || !r.ok || await impronta(await r.arrayBuffer()) === mia || document.querySelector('dialog[open]')) return false; location.reload(); return true } catch (e) { return false } finally { cerca = null }
+  })();
+
   async function unlock() {
     const c = L.get('coach.codice'); if (!c) return null; const r = await fetch('app.bin', { cache: 'no-cache' }); if (!r.ok) throw new Error('rete');
-    const b = new Uint8Array(await r.arrayBuffer()), raw = Uint8Array.from(atob(c.replace(/-/g, '+').replace(/_/g, '/') + '='), x => x.charCodeAt(0));
+    const b = new Uint8Array(await r.arrayBuffer()); mia = await impronta(b); const raw = Uint8Array.from(atob(c.replace(/-/g, '+').replace(/_/g, '/') + '='), x => x.charCodeAt(0));
     try { const k = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']); return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12) }, k, b.slice(12)))) } catch (e) { L.set('coach.codice', null); return null }
   }
   const run = src => new Promise((ok, no) => { const s = document.createElement('script'), u = URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); s.src = u; s.onload = () => { URL.revokeObjectURL(u); ok() }; s.onerror = no; document.body.append(s) });
