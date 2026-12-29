@@ -13,7 +13,7 @@
  * Si aggiorna da solo: quando l'app è più nuova dello script, scarica la versione nuova dalla pagina dell'app su GitHub, la prova e
  * da lì in poi usa quella. Se non funziona resta quella di prima, e al peggio quella incollata qui.
  */
-const VERSIONE = 1, CASA = 'https://loripavesi00.github.io/turni/ponte.txt';
+const VERSIONE = 2, CASA = 'https://loripavesi00.github.io/turni/ponte.txt';
 
 /* Da eseguire una volta dall'editor: chiede i permessi, legge il file e accende il controllo automatico. */
 function prepara() { return adesso().prepara(); }
@@ -48,8 +48,7 @@ function aggiornaScript(v) {
 }
 
 function preparaQui() {
-  ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'controlla').forEach(t => ScriptApp.deleteTrigger(t));
-  ScriptApp.newTrigger('controlla').timeBased().everyMinutes(5).create();
+  accendi(1); memoria().setProperty('passo', JSON.stringify({ g: giorno(new Date()), ms: 0, ogni: 1 }));
   memoria().setProperty('file:auto', '1'); memoria().deleteProperty('file:formato');
   try { provaScrittura(); originali(); memoria().setProperty('file:scrive', '1'); } catch (e) { memoria().deleteProperty('file:scrive'); Logger.log('Non posso ancora scrivere nei file: ' + (e && e.message || e)); }
   const fine = Date.now() + 240000;
@@ -65,7 +64,18 @@ function rimettiMensa2027() {
   if (l.length) metti({ giorni: l.map(g => ({ g: g, mensa: true })) }); p.setProperty('mensa2027', '1'); allinea();
   const resta = l.filter(g => inAttesa()[g]).length; Logger.log('Mensa 2027: ' + (resta ? 'da rimettere in ' + resta + ' giorni, lo faccio appena il file non è aperto in Excel.' : 'rimessa in ' + l.length + ' giorni.'));
 }
-function controllaQui() { try { allinea(); } catch (e) { console.warn(e); } }
+function controllaQui() { const da = Date.now(); try { allinea(); } catch (e) { console.warn(e); } try { ritmo(Date.now() - da); } catch (e) { console.warn(e); } }
+/* Ad app chiusa controlla ogni minuto. Google concede circa 90 minuti di lavoro al giorno: dopo 50 passa a ogni cinque minuti, fino al giorno dopo. */
+function ritmo(ms) {
+  const p = memoria(), oggi = giorno(new Date()), u = leggiJ('passo', {}), tot = (u.g === oggi ? u.ms : 0) + ms + 500, ogni = tot > 3000000 ? 5 : 1;
+  if (u.ogni !== ogni) { accendi(ogni); }
+  p.setProperty('passo', JSON.stringify({ g: oggi, ms: tot, ogni: ogni }));
+}
+/* prima il nuovo e poi via i vecchi: se qualcosa va storto resta acceso quello di prima */
+function accendi(ogni) {
+  const vecchi = ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'controlla');
+  ScriptApp.newTrigger('controlla').timeBased().everyMinutes(ogni).create(); vecchi.forEach(t => ScriptApp.deleteTrigger(t));
+}
 
 function doGet() {
   return HtmlService.createHtmlOutput('<div style="font:18px/1.5 -apple-system,system-ui,sans-serif;max-width:30em;margin:12vh auto;padding:0 24px;color:#1a1a1a"><h1>Lo script funziona</h1><p>Copia l’indirizzo di questa pagina, torna nella guida e incollalo nell’ultimo passo.</p></div>').setTitle('I miei turni');
@@ -98,9 +108,9 @@ function crea(nome, g) {
 /* ---------- file Presenze ---------- */
 /* "Presenze 2026.xlsm": un file per anno, il più recente se ce n'è più di uno. */
 function cercaPresenze() {
-  const o = {}, i = DriveApp.searchFiles('title contains "Presenze" and trashed = false and "me" in owners');
-  while (i.hasNext()) { const f = i.next(), m = /^Presenze (\d{4})\.xls[mx]$/i.exec(f.getName()); if (m && (!o[m[1]] || f.getLastUpdated() > o[m[1]].getLastUpdated())) o[m[1]] = f; }
-  return o;
+  const o = {}, aperti = {}, i = DriveApp.searchFiles('title contains "Presenze" and trashed = false and "me" in owners');
+  while (i.hasNext()) { const f = i.next(), m = /^Presenze (\d{4})\.xls[mx]$/i.exec(f.getName()); if (m && (!o[m[1]] || f.getLastUpdated() > o[m[1]].getLastUpdated())) o[m[1]] = f; else if (/^~\$Presenze \d{4}\.xls[mx]$/i.test(f.getName())) aperti[f.getName().slice(11, 15)] = 1; }
+  for (const a in o) apertoOra(o[a].getId(), !!aperti[a]); return o;
 }
 /* Un mese intero di soli riposi è un mese non ancora compilato: si lascia stare e si segnala. */
 function senzaVuoti(o) {
@@ -307,10 +317,14 @@ function mensa(x, r, C, si) {
   if (!visto) throw new Error('non trovo la cella della mensa'); return y;
 }
 /* "~$Presenze 2026.xlsm" c'è finché il file è aperto in Excel. Dopo la chiusura si aspetta che Drive abbia caricato il salvataggio. */
-function apertoInExcel(f) {
-  const k = 'file:aperto:' + f.getId(), p = memoria();
-  if (DriveApp.searchFiles('title = "~$' + f.getName() + '" and trashed = false and "me" in owners').hasNext()) { p.setProperty(k, String(Date.now())); return true; }
-  return Date.now() - Number(p.getProperty(k) || 0) < 90000;
+function apertoInExcel(f) { return apertoOra(f.getId(), DriveApp.searchFiles('title = "~$' + f.getName() + '" and trashed = false and "me" in owners').hasNext()); }
+/* I 30 secondi partono da quando si vede che è stato chiuso, non dall'ultima volta che era aperto: l'ultimo salvataggio ha il tempo di arrivare su Drive. */
+const ASPETTA = 30000;
+function apertoOra(id, si) {
+  const k = 'file:aperto:' + id, p = memoria(), era = String(p.getProperty(k) || '');
+  if (si) { if (era !== 'si') p.setProperty(k, 'si'); return true; }
+  if (era === 'si') { p.setProperty(k, String(Date.now())); return true; }
+  return Date.now() - Number(era || 0) < ASPETTA;
 }
 const TIPO = 'application/vnd.ms-excel.sheet.macroenabled.12', impronta = b => Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, b.getBytes()));
 const CARTELLA = 'Copie Presenze (app turni)', COPIE = 20;

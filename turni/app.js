@@ -101,7 +101,7 @@ async function leggiMesi(a, b) {
 }
 let gira = null;
 /* Lo script su Google si aggiorna da solo quando l'app ne conosce uno più nuovo; se non riesce, l'app riprova più tardi e intanto usa quello che c'è. */
-const SCRIPT = 1; let riprovaS = 0;
+const SCRIPT = 2; let riprovaS = 0;
 async function scriptNuovo() {
   const id = L.get('letto'), s = L.get('script'); if (!id || s?.id === id && s.v >= SCRIPT || Date.now() < riprovaS) return;
   riprovaS = Date.now() + 600000; try { const { v } = await Ponte.chiama('aggiorna', { v: SCRIPT }); L.set('script', { id, v }) } catch (e) { console.warn(e) }
@@ -144,15 +144,16 @@ async function aggiorna(tutto) {
     } catch (e) { S.errore = e; S.avvio = false; disegna() } finally { gira = null }
   })();
 }
-/* ad app aperta: il file ogni 8 secondi, il calendario ogni minuto */
-let ultimo = 0, passo = 0;
+/* ad app aperta: il file ogni 8 secondi, ogni 3 appena la usi o mentre c'è qualcosa da scrivere; il calendario ogni minuto */
+let ultimo = 0, passo = 0, usata = Date.now(), giro = Date.now();
+const ogniQuanto = () => Date.now() - usata < 120000 || Object.keys(file?.attesa || {}).length && !Object.keys(file.attesaPerche || {}).length ? 3000 : 8000;
 async function controlla() {
   if (document.visibilityState !== 'visible' || !Ponte.collegata() || gira || scrive % 2) return;
   if (Date.now() - fresco > 60000 || S.errore || S.vecchio) return Date.now() - ultimo > 20000 ? (ultimo = Date.now(), aggiorna()) : null;
   if (passo) return; passo = 1;
   try { if (await leggiFile()) { salva(); disegna(); fresco = 0; ultimo = 0; if (!gira) aggiorna() } else { S.errore = null; pallino() } } catch (e) { S.errore = e; disegna() } finally { passo = 0 }
 }
-setInterval(controlla, 8000); for (const [o, e] of [[document, 'visibilitychange'], [window, 'focus'], [window, 'online']]) o.addEventListener(e, () => { if (S.di !== oggi()) disegna(); fresco = Math.min(fresco, Date.now() - 45000); controlla() });
+setInterval(() => { if (Date.now() - giro >= ogniQuanto()) { giro = Date.now(); controlla() } }, 1000); addEventListener('pointerdown', () => { usata = Date.now() }, { passive: true }); for (const [o, e] of [[document, 'visibilitychange'], [window, 'focus'], [window, 'online']]) o.addEventListener(e, () => { usata = giro = Date.now(); if (S.di !== oggi()) disegna(); fresco = Math.min(fresco, Date.now() - 45000); controlla() });
 setInterval(() => { if (S.di !== oggi()) disegna() }, 30000);
 
 /* ---------- scrittura ---------- */
@@ -217,7 +218,7 @@ function avvisi() {
 }
 function daScrivere() {
   const a = Object.entries(file?.attesa || {}).sort(), y = file?.attesaPerche || {}; if (!a.length) return '';
-  const detto = Object.entries(y).map(([k, t]) => t === 'aperto' ? `Presenze ${k} è aperto in Excel, o è stato chiuso da meno di due minuti. Scrivo appena posso.` : `Presenze ${k}: ${t}. Riprovo entro cinque minuti.`);
+  const detto = Object.entries(y).map(([k, t]) => t === 'aperto' ? `Presenze ${k} è aperto in Excel, o è stato chiuso da meno di mezzo minuto. Scrivo appena posso.` : `Presenze ${k}: ${t}. Riprovo entro cinque minuti.`);
   return `<section class="card"><h2>Da scrivere nel file</h2><p class="soft">${esc(detto.join(' ') || 'Ci vuole qualche secondo.')}</p><ul class="lista">${a.map(([k, x]) => `<li><div><span class="q ${classe(x.n || delFile(k))}">${lettera(x.n || delFile(k))}</span><span class="t"><b>${cap(fmt(k, { weekday: 'short', day: 'numeric', month: 'long' }))}: ${testo(x.n || delFile(k))}</b><span>${[...VOCI.filter(([c]) => x.min?.[c]).map(([c, t]) => `${t} ${dura(x.min[c], 1)}`), ...(x.mensa !== undefined && x.mensa === !!file.orari?.[k]?.mno ? [x.mensa ? 'Mensa rimessa' : 'Mensa tolta'] : []), ...(x.ex !== undefined && x.ex !== (file.orari?.[k]?.ex || 0) ? [`Mensa extra ${euro(x.ex) || 0} €`] : [])].join(', ')}</span></span></div></li>`).join('')}</ul>${detto.length ? `<button data-fa="forza" style="margin-top:12px">${Object.values(y).includes('aperto') ? 'Excel è chiuso, scrivi adesso' : 'Riprova adesso'}</button>` : ''}</section>`;
 }
 const testa = (t, s, b = '') => `<header class="testa"><div><h1>${t}</h1><p id="stato">${s}</p></div>${b}</header>`;
@@ -241,7 +242,7 @@ const V = {
   },
   file() {
     const d = Object.entries(file?.diff || {}), nov = file?.novita || [], vuoti = (file?.vuoti || []).map(m => fmt(m + '-01', { month: 'long', year: 'numeric' }));
-    const giu = S.vecchio ? 'Per leggere il file Presenze l’app ha bisogno dello script nuovo. Si fa una volta sola dal Mac, in circa cinque minuti.' : !file ? 'Sto leggendo il file.' : file.manca ? 'Non trovo il file Presenze sul tuo Google Drive. Salvalo una volta e aspetta che Drive finisca di caricarlo.' : `Salvi il file Presenze sul Mac e l’app aperta si aggiorna da sola in pochi secondi, appena Drive lo ha caricato.${file.auto ? ' Ad app chiusa il calendario si aggiorna entro cinque minuti.' : ''}${file.scrive ? ' Le modifiche fatte nell’app vengono scritte nel file dell’anno giusto. Prima di ogni scrittura ne metto una copia nella cartella “Copie Presenze (app turni)” del tuo Drive.' : ''}`;
+    const giu = S.vecchio ? 'Per leggere il file Presenze l’app ha bisogno dello script nuovo. Si fa una volta sola dal Mac, in circa cinque minuti.' : !file ? 'Sto leggendo il file.' : file.manca ? 'Non trovo il file Presenze sul tuo Google Drive. Salvalo una volta e aspetta che Drive finisca di caricarlo.' : `Salvi il file Presenze sul Mac e l’app aperta si aggiorna da sola in pochi secondi, appena Drive lo ha caricato.${file.auto ? ' Ad app chiusa il calendario si aggiorna in un paio di minuti.' : ''}${file.scrive ? ' Le modifiche fatte nell’app vengono scritte nel file dell’anno giusto. Prima di ogni scrittura ne metto una copia nella cartella “Copie Presenze (app turni)” del tuo Drive.' : ''}`;
     return testa('File Presenze', esc(statoFile()), `<button class="tondo" data-fa="aggiorna" aria-label="Controlla adesso">${ic(I.gira)}</button>`) + `<div class="pila">${S.errore || S.vecchio ? avvisi() : ''}<div class="due"><div class="pila">
     ${daScrivere()}${d.length ? `<section class="card"><h2>Quale turno vale?</h2><p class="soft">In questi giorni il file e il calendario non coincidono.</p><ul class="lista">${d.map(([k, x]) => `<li><div style="flex-wrap:wrap"><span class="t" style="flex-basis:100%"><b>${cap(fmt(k, { weekday: 'long', day: 'numeric', month: 'long' }))}</b></span><button class="${classe(x.file)}" style="flex:1" data-fa="scegli" data-k="${k}" data-u="file">File: ${testo(x.file)}</button><button class="${classe(x.cal)}" style="flex:1" data-fa="scegli" data-k="${k}" data-u="cal">Calendario: ${testo(x.cal)}</button></div></li>`).join('')}</ul></section>` : ''}
     <section class="card"><h2>Modifiche nel file</h2>${nov.length ? novita(nov) : '<p class="soft">Quando cambi un turno nel file e lo salvi, lo trovi qui con il turno di prima.</p>'}</section></div>
