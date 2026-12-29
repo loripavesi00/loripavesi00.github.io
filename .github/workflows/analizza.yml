@@ -10,6 +10,10 @@ on:
         description: Cancella l'analisi invece di scriverla
         type: boolean
         default: false
+      bozza:
+        description: Scrive l'analisi ma non la salva, la stampa cifrata
+        type: boolean
+        default: false
       prova:
         description: Controlla solo quali dati arrivano, senza scrivere niente
         type: boolean
@@ -33,6 +37,7 @@ jobs:
           ATTIVITA: ${{ inputs.attivita }}
           CANCELLA: ${{ inputs.cancella }}
           PROVA: ${{ inputs.prova }}
+          BOZZA: ${{ inputs.bozza }}
           INTERVALS_KEY: ${{ secrets.INTERVALS_KEY }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
         run: node .github/analizza.mjs
