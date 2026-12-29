@@ -57,6 +57,18 @@ if (tok && err !== 'chiave') try { // un anno di VO2max; se fallisce resta il fi
   const r = await chiama(`/metrics-service/metrics/maxmet/daily/${meno(364)}/${oggi}`, { headers: { Authorization: 'Bearer ' + String(tok).trim(), Accept: 'application/json' } });
   if (r) { await salva('vo2max', { at: Date.now(), r: JSON.parse(r) }); vo = 'sì' }
 } catch (e) { vo = e.c || 'errore' }
+/* Body Battery: 30 giorni in una richiesta sola (Garmin ne dà al massimo 31).
+   Per giorno: c = ricaricata, s = spesa, lo e hi = minimo e massimo, v = [minuto del giorno, livello]. Se fallisce resta il file di prima */
+let bb = 'no';
+if (tok && err !== 'chiave') try {
+  const t = await chiama(`/wellness-service/wellness/bodyBattery/reports/daily?startDate=${meno(29)}&endDate=${oggi}`, { headers: { Authorization: 'Bearer ' + String(tok).trim(), Accept: 'application/json' } });
+  const D = {}; for (const g of t ? JSON.parse(t) : []) {
+    if (!g?.date) continue; const ds = g.bodyBatteryValueDescriptorDTOList || [], ix = (k, d) => ds.find(x => x.bodyBatteryValueDescriptorKey === k)?.bodyBatteryValueDescriptorIndex ?? d, a = ix('timestamp', 0), b = ix('bodyBatteryLevel', 1), zero = Date.parse(g.date + 'T00:00:00Z');
+    const v = (g.bodyBatteryValuesArray || []).filter(x => x?.[b] != null && x[a]).map(x => [Math.round((ms(x[a]) + fuso(ms(x[a])) - zero) / 6e4), x[b]]).filter(x => x[0] >= 0 && x[0] <= 1500).sort((x, y) => x[0] - y[0]), l = v.map(x => x[1]);
+    if (l.length || g.charged != null) D[g.date] = { c: g.charged ?? null, s: g.drained ?? null, lo: l.length ? Math.min(...l) : null, hi: l.length ? Math.max(...l) : null, u: v.at(-1) || null, v };
+  }
+  if (Object.keys(D).length) { await salva('energia', { at: Date.now(), d: D }); bb = 'sì, giorni ' + Object.keys(D).length + ', punti per giorno ' + Math.round(Object.values(D).reduce((a, x) => a + x.v.length, 0) / Object.keys(D).length) }
+} catch (e) { bb = e.c || 'errore' }
 /* calorie e passi, un elenco che cresce fino a 120 giorni. Qui i file per l'app non si possono riaprire, quindi
    l'azione tiene anche una sua copia, cifrata con una chiave ricavata da GARMIN_KEY: se la chiave cambia riparte da 35 giorni */
 let kc = 'no'; const copia = path.join(dir, 'calorie-copia.bin');
@@ -81,4 +93,4 @@ if (tok && err !== 'chiave') {
 const tieni = new Set(Array.from({ length: GIORNI }, (_, i) => meno(i) + '.bin'));
 for (const f of fs.readdirSync(dir)) if (/^\d{4}-\d\d-\d\d\.bin$/.test(f) && !tieni.has(f)) fs.rmSync(path.join(dir, f));
 await salva('stato', { at: Date.now(), err });
-console.log(err ? 'Non riuscito: ' + err : 'Fatto', '- giorni letti:', n, '- VO2max:', vo, '- calorie:', kc);
+console.log(err ? 'Non riuscito: ' + err : 'Fatto', '- giorni letti:', n, '- VO2max:', vo, '- calorie:', kc, '- Body Battery:', bb);
