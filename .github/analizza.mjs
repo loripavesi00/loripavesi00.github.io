@@ -160,7 +160,7 @@ const dati = {
   tratti: sport === 'nuoto' ? nuoto?.tratti || SENZA : (giri.icu_intervals || []).slice(0, 80).map((x, i, l) => ({ n: i + 1, nome: x.label || undefined, tipo: x.type, ...numeri(x, sport), ...meta(x, i, l) })),
   chilometri: chilometri(),
   previsto: previsto ? { nome: previsto.name, descrizione: previsto.description } : 'nessuna seduta prevista collegata',
-  soglie: soglie ? { ftp: a.icu_ftp ?? soglie.ftp, fc_soglia: soglie.lthr, passo_soglia: soglie.threshold_pace > 0 && sport !== 'bici' ? minuti((sport === 'nuoto' ? 100 : 1000) / soglie.threshold_pace) + (sport === 'nuoto' ? '/100m' : '/km') : undefined } : undefined,
+  soglie: soglie ? { ftp_usata_in_questa_seduta: sport === 'bici' ? a.icu_ftp ?? undefined : undefined, ftp_attuale: sport === 'bici' ? soglie.ftp : undefined, fc_soglia: soglie.lthr, passo_soglia: soglie.threshold_pace > 0 && sport !== 'bici' ? minuti((sport === 'nuoto' ? 100 : 1000) / soglie.threshold_pace) + (sport === 'nuoto' ? '/100m' : '/km') : undefined } : undefined,
   corpo_ultimi_14_giorni: corpo.map(x => ({ giorno: x.id, sonno_ore: x.sleepSecs ? tondo(x.sleepSecs / 3600, 1) : undefined, hrv: x.hrv ?? undefined, battiti_a_riposo: x.restingHR ?? undefined, fitness: tondo(x.ctl), fatica: tondo(x.atl) })),
   sedute_precedenti_stesso_sport: simili.map((x, i) => ({ giorno: x.start_date_local.slice(0, 10), nome: x.name, ...(sport === 'nuoto' ? { ...soloFc(x), ...nuotate[i]?.totale, tratti: nuotate[i]?.tratti.map(q => `${q.distanza_m} m in ${q.tempo}`).join(', ') } : numeri(x, sport)), carico: tondo(x.icu_training_load) })),
   confronto_con_sedute_simili: confronti.length ? confronti : undefined,
