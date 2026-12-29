@@ -22,7 +22,7 @@ on:
         default: false
 permissions:
   contents: read
-concurrency: riepilogo
+concurrency: riepilogo-${{ inputs.settimana }}
 jobs:
   riepilogo:
     runs-on: ubuntu-latest
