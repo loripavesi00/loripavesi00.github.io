@@ -15,9 +15,10 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         if: env.PRONTO == 'true'
-      - name: Leggi da Garmin, cifra e salva nel ramo dati
+      - name: Leggi da Garmin e Intervals, cifra e salva nel ramo dati
         if: env.PRONTO == 'true'
         env:
           GARMIN_KEY: ${{ secrets.GARMIN_KEY }}
           APP_KEY: ${{ secrets.APP_KEY }}
+          INTERVALS_KEY: ${{ secrets.INTERVALS_KEY }}
         run: bash .github/battiti.sh
