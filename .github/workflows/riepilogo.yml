@@ -1,0 +1,46 @@
+name: Riepilogo della settimana
+on:
+  schedule: # ore UTC. Scrive il primo giro della domenica dopo le 20 italiane; gli altri servono solo se quello non ci riesce
+    - cron: '7 18,19,20,21 * * 0'
+    - cron: '7 5,9 * * 1'
+  workflow_dispatch:
+    inputs:
+      settimana:
+        description: Un giorno della settimana (2026-01-31); vuoto = l'ultima finita
+        type: string
+      cancella:
+        description: Cancella il riepilogo invece di scriverlo
+        type: boolean
+        default: false
+      bozza:
+        description: Scrive il riepilogo ma non lo salva, lo stampa cifrato
+        type: boolean
+        default: false
+      prova:
+        description: Controlla solo quali dati arrivano, senza scrivere niente
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency: riepilogo
+jobs:
+  riepilogo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Installa Claude
+        if: ${{ !inputs.cancella && !inputs.prova }}
+        run: npm install -g --no-audit --no-fund @anthropic-ai/claude-code@2.1.358
+      - name: Leggi la settimana, scrivi il riepilogo e mettilo su Intervals
+        env:
+          DA_SOLO: ${{ github.event_name == 'schedule' }}
+          SETTIMANA: ${{ inputs.settimana }}
+          CANCELLA: ${{ inputs.cancella }}
+          PROVA: ${{ inputs.prova }}
+          BOZZA: ${{ inputs.bozza }}
+          INTERVALS_KEY: ${{ secrets.INTERVALS_KEY }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: node .github/riepilogo.mjs
