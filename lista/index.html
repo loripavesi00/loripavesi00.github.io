@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; manifest-src 'self' data:; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer"><meta name="robots" content="noindex, nofollow"><meta name="format-detection" content="telephone=no">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="apple-mobile-web-app-title" content="Lista">
+<meta name="theme-color" content="#ffd21f" media="(prefers-color-scheme:light)"><meta name="theme-color" content="#4a3b00" media="(prefers-color-scheme:dark)">
+<title>Lista della spesa</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icona-180.png"><link rel="icon" href="icona-192.png"><link rel="stylesheet" href="app.css">
+</head><body class="chiusa">
+<div id="invito" hidden></div>
+<header><div class="in"><div class="t"><h1>Lista</h1><span id="count"></span></div>
+<form id="add"><input id="new" aria-label="Aggiungi un prodotto" placeholder="Cosa manca?" autocomplete="off" enterkeyhint="done" maxlength="300"><button class="go">Aggiungi</button></form>
+<div id="hint" aria-live="polite"></div></div></header>
+<main class="in"><p id="stato" role="status" hidden></p>
+<form id="collega" hidden><h2>Collega la lista</h2><p>Incolla qui il link di collegamento. Se non l’hai ancora, dal Mac apri la <a href="collega.html">guida</a>.</p><label>Link di collegamento<input id="k-link" autocomplete="off" autocapitalize="off" spellcheck="false"></label><p class="err" id="k-err" role="alert"></p><button class="go">Collega</button></form>
+<div id="list"></div><p class="note" id="fondo"><button type="button" class="txt" id="altro">Collega l’altro telefono</button></p></main>
+<div id="toast" role="status" hidden><span></span><button type="button" id="undo">Annulla</button></div>
+<dialog id="dlg" aria-label="Modifica prodotto"><form id="form" method="dialog">
+<label>Prodotto<input id="e-name" required maxlength="100"></label><label>Quantità<input id="e-qty" maxlength="30" placeholder="Per esempio 2 o 500 g"></label>
+<label>Categoria<select id="e-cat"></select></label>
+<div class="row"><button type="button" class="txt" id="del">Elimina</button><span><button type="button" class="txt" id="close">Chiudi</button> <button class="go">Salva</button></span></div></form></dialog>
+<script src="qr.js"></script><script src="dati.js"></script><script src="categorie.js"></script><script src="app.js"></script></body></html>
